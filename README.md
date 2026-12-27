@@ -51,3 +51,7 @@ Some approved commands, such as installs, run without the sandbox and can reach 
 | `app/Vendor/FluidAudio` | [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.18.8, Apache 2.0. Changed here: its build file, without the ready-made NemoTextProcessing library |
 | `designs/` | The mockups. Open one of the HTML files in a browser |
 | `docs/` | The designs, the security report and its tests |
+
+## Licence
+
+[MIT](LICENSE), except `app/Vendor/FluidAudio`, which keeps its own [Apache 2.0 licence](app/Vendor/FluidAudio/LICENSE) and [third-party licences](app/Vendor/FluidAudio/ThirdPartyLicenses).
