@@ -1,0 +1,1 @@
+#cards { grid-template-columns: 1.7fr 1fr 1fr; align-items: start; } @media (max-width: 720px) { #cards { grid-template-columns: 1fr; } }

@@ -1,0 +1,19 @@
+/* The see-through page, and the behaviour shared by captions. */
+:root { --ease: cubic-bezier(.23, 1, .32, 1); color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid #ffc37a; outline-offset: 2px; }
+#stage { position: fixed; inset: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 450ms ease, visibility 0s 450ms; }
+.shown #stage { opacity: 1; visibility: visible; transition: opacity 320ms ease; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.layer { position: absolute; inset: 0; overflow: hidden; }
+.cap { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.cap p { margin: 0 auto; text-wrap: balance; }
+.cap .him span { opacity: 0; transition: opacity 160ms ease; } .cap .him span.on { opacity: 1; }
+.cap[data-mode=listening] .him, .cap[data-mode=thinking] .him, .cap[data-mode=speaking] .you, .cap[data-mode=idle] .you { display: none; }
+dl, dt, dd { margin: 0; } ins, del { text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { #stage, .shown #stage { transition: none; } .cap .him span { transition: none; } }

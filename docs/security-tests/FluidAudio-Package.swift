@@ -1,0 +1,72 @@
+// swift-tools-version: 6.2
+import PackageDescription
+import Foundation
+
+// Tools 6.2+ manifest: identical to Package.swift plus the `NemoTextProcessing`,
+// `TTS` and `Diarizer` traits. Keep the two in sync; Package.swift serves
+// toolchains < 6.2, which always link the engine and compile every subsystem. (SwiftPM 6.1 accepts the trait syntax but still
+// links a trait-conditioned binary target — verified on Xcode 16.4 — so the
+// opt-out is gated at 6.2.)
+
+let package = Package(
+    name: "FluidAudio",
+    platforms: [
+        .macOS(.v14),
+        .iOS(.v17),
+        .visionOS(.v2),
+        .tvOS(.v17),
+    ],
+    products: [
+        .library(
+            name: "FluidAudio",
+            targets: ["FluidAudio"]
+        ),
+    ],
+    traits: [
+        // Opt out of whole subsystems for apps that never reach them (#990):
+        //   .package(url: ..., traits: [])            // ASR/VAD only
+        //   .package(url: ..., traits: ["Diarizer"])  // ASR/VAD + diarization
+        .trait(
+            name: "TTS",
+            description: "Text-to-speech backends (Kokoro, PocketTTS, LuxTTS, ...) and their bundled G2P resources."
+        ),
+        .trait(
+            name: "Diarizer",
+            description: "Speaker diarization (pyannote, Sortformer, LS-EEND, Nemotron 3)."
+        ),
+        .default(enabledTraits: ["TTS"]),
+    ],
+    dependencies: [],
+    targets: [
+        .target(
+            name: "FluidAudio",
+            dependencies: [
+                "FastClusterWrapper",
+                "MachTaskSelfWrapper",
+                .target(name: "LuxTtsG2pResources", condition: .when(traits: ["TTS"])),
+            ],
+            path: "Sources/FluidAudio",
+            exclude: ["ASR/Parakeet/Unified/benchmark.md"]
+        ),
+        // Separate target so the ~1 MB G2P bundle drops out with the `TTS` trait.
+        .target(
+            name: "LuxTtsG2pResources",
+            path: "Sources/LuxTtsG2pResources",
+            resources: [
+                // Keep .process: .copy of a Resources-named directory breaks Apple code signing on iOS.
+                .process("Resources")
+            ]
+        ),
+        .target(
+            name: "FastClusterWrapper",
+            path: "Sources/FastClusterWrapper",
+            publicHeadersPath: "include"
+        ),
+        .target(
+            name: "MachTaskSelfWrapper",
+            path: "Sources/MachTaskSelfWrapper",
+            publicHeadersPath: "include"
+        ),
+    ],
+    cxxLanguageStandard: .cxx17
+)

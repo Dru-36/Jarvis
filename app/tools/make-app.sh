@@ -1,0 +1,51 @@
+#!/bin/bash
+# tools/make-app.sh   builds Jarvis.app next to the app folder. Quit Jarvis first.
+# macOS asks for the microphone again after every new build, because the signature is a local one.
+set -euo pipefail
+app="$(cd "$(dirname "$0")/.." && pwd)"
+target="$(dirname "$app")/Jarvis.app"
+build="$app/Mac/.build"
+if pgrep -f "$target/Contents/MacOS/Jarvis" >/dev/null; then echo "Jarvis is running. Quit it first." >&2; exit 1; fi
+
+swift build -j 4 --package-path "$app/Mac" -c release --product Jarvis
+# His voice is its own program, built in our folder so that the Voice package stays untouched.
+swift build -j 4 --package-path "$app/Voice" --scratch-path "$build/voicebox" -c release --product voicebox
+
+swift build -j 4 --package-path "$app/Work" --scratch-path "$build/gate" -c release --product jarvis-gate
+
+new="$build/Jarvis.app"
+rm -rf "$new"
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Helpers" "$new/Contents/Resources"
+cp "$build/release/Jarvis" "$new/Contents/MacOS/"
+# Not in MacOS: there macOS names his temporary files after Jarvis, and voice.sb refuses them.
+cp "$build/voicebox/release/voicebox" "$build/gate/release/jarvis-gate" "$new/Contents/Helpers/"
+cp "$app/Display/display.html" "$app/Voice/voice.sb" "$app/../docs/security-tests/voice-files.json" "$new/Contents/Resources/"
+cp -R "$app/../docs/security-tests/index-files" "$new/Contents/Resources/"
+cp "$app/Vendor/FluidAudio/LICENSE" "$new/Contents/Resources/FluidAudio-LICENSE.txt"
+cp -R "$app/Vendor/FluidAudio/ThirdPartyLicenses" "$new/Contents/Resources/"
+cat > "$new/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.jarvis</string>
+  <key>CFBundleName</key><string>Jarvis</string>
+  <key>CFBundleExecutable</key><string>Jarvis</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.2</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Jarvis waits for “Hey Jarvis” and then listens to your question. Everything stays on this Mac.</string>
+</dict>
+</plist>
+PLIST
+plutil -lint -s "$new/Contents/Info.plist"
+codesign --force --sign - --identifier local.jarvis.voicebox "$new/Contents/Helpers/voicebox"
+codesign --force --sign - --identifier local.jarvis.gate "$new/Contents/Helpers/jarvis-gate"
+codesign --force --sign - --identifier local.jarvis "$new"
+codesign --verify --strict --deep "$new"
+rm -rf "$target"
+mv "$new" "$target"
+echo "$target"

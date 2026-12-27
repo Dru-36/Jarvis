@@ -1,0 +1,246 @@
+// The real conversation, in place of the mockup's made-up story.
+// The app calls jarvis.receive(json). The page answers through window.webkit.messageHandlers.jarvis,
+// or collects what it would have sent in jarvis.sent. Everything that arrives is shown as text only.
+'use strict';
+
+const STAY = 8, FADE = .45, FULL_DPR = 2, LOW_DPR = 1.5;
+const WORD = { working: 'Working', needsYou: 'Needs you', finished: 'Finished', quiet: 'Quiet', failed: 'Failed' };
+const RANK = { needsYou: 0, failed: 1, working: 2, finished: 3, quiet: 4 };
+const clock = () => performance.now() / 1000;
+const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+
+// An idea can take minutes to tell. The newest words are the ones to see.
+const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
+
+// Who made the answer, when it wasn't he himself.
+const source = m => m.gemini === true ? 'Gemini' : m.claude === true ? 'Claude' : '';
+
+const live = {
+  mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',
+  list: [], slots: [], answer: null, done: null, about: null, held: false, said: '', saidAt: 0, cues: new Set(), loud: [], start: 0, end: 0, mic: 0, micAt: 0,
+
+  byId(id) { return this.list.find(s => s.id === id); },
+  shown() { return this.slots.map(id => this.byId(id)).filter(Boolean); },
+  hidden() { return Math.max(0, this.list.length - this.slots.length); },
+  panel() {
+    const p = this.answer; if (!p || this.mode === 'listening' && !this.held || this.mode === 'thinking') return null;
+    return p.kind === 'session' && p.session || p.kind === 'approval' && p.approval ? p : null;
+  },
+  // The session the panel is about, wherever it sits.
+  subject() {
+    const p = this.panel(); if (!p) return null;
+    if (p.kind === 'session') return p.session.id;
+    const same = this.list.filter(s => s.project === p.approval.project || s.id === this.about);
+    return (same.find(s => s.id === this.about) || same.find(s => s.state === 'needsYou') || same[0] || {}).id || null;
+  },
+  focus() { const id = this.subject(); return id ? this.slots.indexOf(id) : -1; },
+  // Sessions he has just named, by their place.
+  named() {
+    if (this.mode !== 'speaking' || this.panel()) return [];
+    const said = plain(this.words.slice(0, this.word + 1).map(w => w.text).join(' ')), shown = this.shown();
+    let at = -1, out = [];
+    shown.forEach((s, i) => {
+      const name = plain(s.project); if (name.trim() === '') return;
+      let p = said.lastIndexOf(name);
+      const first = name.trim().split(' ')[0];
+      if (p < 0 && first.length > 3 && shown.every(o => o === s || o.project === s.project || plain(o.project).trim().split(' ')[0] !== first)) p = said.lastIndexOf(' ' + first + ' ');
+      if (p > at) { at = p; out = [i]; } else if (p === at && p >= 0) out.push(i);
+    });
+    if (!out.length && this.about) { const i = this.slots.indexOf(this.about); if (i >= 0) out = [i]; }
+    return out;
+  },
+  stateOf(id) { return (this.byId(id) || {}).state || 'quiet'; },
+  wordOf(id) { return WORD[this.stateOf(id)] || ''; },
+  noteOf(id) { return (this.byId(id) || {}).doing || ''; },
+  sinceOf(id, fact) {
+    const s = this.byId(id) || fact; if (!s || !Number.isFinite(s.since)) return '';
+    const min = Math.max(0, Math.floor((Date.now() - s.since) / 60000));
+    if (s.state === 'quiet') {
+      const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+      if (s.since < midnight && s.since >= midnight - 86400000 && min >= 600) return 'since yesterday';
+    }
+    const t = min < 1 ? '' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : min < 2880 ? '1 day' : `${Math.floor(min / 1440)} days`;
+    if (!t) return 'just now';
+    return s.state === 'finished' || s.state === 'failed' ? t + ' ago' : s.state === 'quiet' ? 'for ' + t : t;
+  },
+  // "Working, 14 min"
+  lineOf(id, fact) {
+    const s = this.byId(id) || fact; if (!s) return '';
+    const word = WORD[s.state] || '', since = this.sinceOf(id, fact);
+    return !since ? word : word + (s.state === 'quiet' ? ' ' : ', ') + since;
+  },
+  has(cue) { return this.cues.has(cue); },
+
+  // Up to eight places. Who needs you comes first; a session keeps its place while it stays.
+  place() {
+    const order = [...this.list].sort((a, b) => (RANK[a.state] ?? 4) - (RANK[b.state] ?? 4) || (this.slots.includes(b.id) - this.slots.includes(a.id)));
+    const chosen = order.slice(0, SLOTS).map(s => s.id), about = this.subject();
+    if (about && this.byId(about) && !chosen.includes(about)) chosen[chosen.length - 1] = about;
+    const next = this.slots.map(id => chosen.includes(id) ? id : null), fresh = this.list.map(s => s.id).filter(id => chosen.includes(id) && !next.includes(id));
+    for (let i = 0; i < next.length && fresh.length; i++) if (next[i] === null) next[i] = fresh.shift();
+    this.slots = [...next, ...fresh].filter(id => id !== null);
+  },
+
+  // He is waiting for the owner to finish, and says how.
+  hint() { return this.mode === 'listening' && !this.held && this.asked !== '' && clock() - this.saidAt > 4; },
+  waits() { return !!(this.answer && this.answer.kind === 'approval' && this.done !== (this.answer.approval && this.answer.approval.id)); },
+  clear() { this.held = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
+
+  speak(m) {
+    const text = String(m.text || '');
+    let words = Array.isArray(m.words) ? m.words.filter(w => w && typeof w.text === 'string') : [];
+    if (!words.length && text.trim()) { let t = .1; words = text.trim().split(/\s+/).map(x => { const s = t; t += (x.length + 1) * .06; return { text: x, start: s, end: t }; }); }
+    this.words = words; this.word = -1; this.say++; this.from = source(m); this.asked = '';
+    this.about = typeof m.about === 'string' ? m.about : null; this.answer = m.panel && m.panel.kind !== 'none' ? m.panel : null;
+    this.loud = Array.isArray(m.loudness) ? m.loudness : [];
+    this.start = clock(); this.end = Math.max(words.length ? words[words.length - 1].end : 0, this.loud.length / 60);
+    // Break what he says into short lines: at sentence ends, and at a comma when a sentence runs long.
+    this.chunks = [0]; let len = 0;
+    words.forEach((w, i) => { len += w.text.length + 1; if (i + 1 < words.length && (/[.?!]$/.test(w.text) || len > 70 && /[,;:]$/.test(w.text) || len > 105)) { this.chunks.push(i + 1); len = 0; } });
+    this.done = null; this.held = false; this.mode = 'speaking';
+  },
+
+  tick(dt) {
+    const now = clock(); let lv = 0;
+    if (this.mode === 'speaking') {
+      const t = now - this.start;
+      while (this.word + 1 < this.words.length && this.words[this.word + 1].start <= t) this.word++;
+      lv = clamp(this.loud[Math.floor(t * 60)] || 0);
+      if (t > this.end + .25) { this.mode = 'idle'; this.word = this.words.length - 1; jarvis.linger(); }
+    } else if (this.mode === 'listening') lv = now - this.micAt < .3 ? this.mic : 0;
+    this.level += (lv - this.level) * (1 - Math.exp(-dt * (lv > this.level ? 38 : 13)));
+    const moving = this.mode === 'speaking' || this.mode === 'listening';
+    for (let i = 0; i < 24; i++) this.bands[i] = moving ? lerp(this.bands[i], clamp(lv * (1.15 - i / 30) * (0.62 + 0.5 * Math.sin(now * (7 + i * 1.7) + i * 2.1))), 0.35) : this.bands[i] * Math.pow(0.02, dt);
+  },
+};
+
+const jarvis = window.jarvis = {
+  sent: [], visible: false, running: false, frames: 0, hideAt: 0, goneAt: 0, last: 0, scene: null, e: null,
+  calmQuery: matchMedia('(prefers-reduced-motion: reduce)'),
+  dpr: FULL_DPR, slow: [], warm: 0, retryAt: 0, backoff: 20, shapes: '[]',
+
+  post(m) {
+    const text = JSON.stringify(m), h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.jarvis;
+    if (h) h.postMessage(text); else this.sent.push(text);
+  },
+
+  receive(json) {
+    let m; try { m = typeof json === 'string' ? JSON.parse(json) : json; } catch (_) { return; }
+    if (!m || typeof m !== 'object') return;
+    switch (m.type) {
+      case 'sessions':
+        live.list = (Array.isArray(m.list) ? m.list : []).filter(s => s && typeof s.id === 'string').map(s => ({ ...s, project: String(s.project ?? ''), title: String(s.title ?? '') }));
+        break;
+      case 'listening':
+        // What he just said and showed stays until the owner says something new.
+        live.held = (live.mode === 'speaking' || live.mode === 'idle') && live.words.length > 0 && this.visible;
+        live.mode = 'listening'; live.asked = ''; live.said = ''; live.mic = 0;
+        if (live.held) live.word = live.words.length - 1; else live.clear(); this.wake(); break;
+      case 'level': if (live.mode !== 'listening') return; live.mic = clamp(Number(m.value) || 0); live.micAt = clock(); return;
+      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); if (live.held && !live.waits()) live.clear(); if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
+      case 'thinking': live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
+      case 'speaking': live.cues.clear(); live.speak(m); if (this.scene && this.scene.pan.classList.contains('decided')) this.scene.key = null; this.wake(); break;
+      case 'news':
+        if (live.mode !== 'idle') return;
+        live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
+      case 'idle': if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
+      default: return;
+    }
+    live.place();
+    if (this.scene && this.visible) this.recount();
+  },
+
+  // An approval stays until it is decided.
+  linger() { this.hideAt = live.waits() ? Infinity : clock() + STAY; },
+
+  recount() { if (this.scene.setCount(live.slots.length)) this.settle(1); },
+  // Frame times right after a change say nothing about how fast this Mac is.
+  settle(s) { this.warm = clock() + s; this.slow.length = 0; },
+
+  wake() {
+    this.hideAt = 0; if (!this.scene) return;
+    if (!this.visible) {
+      const fromNothing = !this.running;
+      this.visible = true; this.goneAt = 0; document.body.classList.add('shown');
+      if (fromNothing) { this.dpr = FULL_DPR; this.backoff = 20; this.retryAt = 0; this.scene.wake(this.calm()); this.e.level = live.level = 0; }
+      this.size(); live.place(); this.scene.setCount(live.slots.length, fromNothing); this.settle(1.5);
+    }
+    if (!this.running) { this.running = true; this.last = 0; requestAnimationFrame(t => this.loop(t)); }
+  },
+  hide() {
+    if (!this.visible) return;
+    this.visible = false; this.hideAt = 0; this.goneAt = clock() + (this.calm() ? .05 : FADE); document.body.classList.remove('shown'); this.shape([]);
+  },
+  // Nothing on screen and nothing running until he is called again.
+  sleep() {
+    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.from = ''; live.about = null;
+    this.scene.clearSide(); this.scene.pan.style.visibility = 'hidden'; this.scene.s.panel.snap(0); this.scene.s.open.snap(0);
+  },
+
+  calm() { return this.calmQuery.matches; },
+  size() { const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr)); },
+
+  // Drop the sharpness only after a long slow stretch, and try the full sharpness again later.
+  sharpness(gap) {
+    const now = clock(); if (now < this.warm || gap > .25) return;
+    this.slow.push(gap > .022 ? 1 : 0); if (this.slow.length > 120) this.slow.shift();
+    const full = Math.min(devicePixelRatio || 1, FULL_DPR);
+    if (this.dpr > LOW_DPR && full > LOW_DPR && this.slow.length === 120 && this.slow.reduce((a, b) => a + b, 0) > 48) { this.dpr = LOW_DPR; this.retryAt = now + this.backoff; this.backoff = Math.min(300, this.backoff * 2); this.size(); this.settle(1); }
+    else if (this.dpr < FULL_DPR && now > this.retryAt) { this.dpr = FULL_DPR; this.size(); this.settle(1); }
+  },
+
+  loop(t) {
+    if (!this.running) return;
+    const gap = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t;
+    const now = clock(), dt = clamp(gap, .001, .05), calm = this.calm();
+    if (this.hideAt && now >= this.hideAt) this.hide();
+    if (!this.visible && now >= this.goneAt) return this.sleep();
+    requestAnimationFrame(q => this.loop(q));
+    this.size(); live.tick(dt);
+    this.e.time = calm ? 20 : (this.e.time || 0) + dt; this.e.level = calm ? 0 : live.level; if (calm) live.bands.fill(0);
+    if (this.visible) this.recount();
+    this.scene.update(dt, calm); this.scene.render(calm); this.frames++;
+    if (this.visible) { this.sharpness(gap); this.catchers(); }
+  },
+
+  // The parts of the window that should catch clicks, as [x, y, width, height] from the top left.
+  catchers() {
+    const rects = [], add = el => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) rects.push([Math.floor(r.x), Math.floor(r.y), Math.ceil(r.width), Math.ceil(r.height)]); };
+    const p = live.panel(), pan = this.scene.pan;
+    if (p && p.kind === 'approval' && pan.style.pointerEvents === 'auto') add(pan);
+    if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
+    this.shape(rects);
+  },
+  shape(rects) { const s = JSON.stringify(rects); if (s !== this.shapes) { this.shapes = s; this.post({ type: 'shape', rects }); } },
+
+  choose(approve, id) {
+    const pan = this.scene.pan; if (pan.classList.contains('decided')) return;
+    this.post({ type: 'click', approve, id });
+    live.done = id;
+    if (live.mode === 'idle') this.linger();
+    for (const b of pan.querySelectorAll('button')) b.disabled = true;
+    const hint = pan.querySelector('.or'); if (hint) hint.textContent = approve ? 'You approved this.' : 'You refused this.';
+    if (approve) { live.cues.add('approve'); this.scene.approved(live.focus()); } else pan.classList.add('decided');
+  },
+  stop() { this.post({ type: 'stop' }); },
+
+  // For the checks only: what the page is doing. It draws nothing.
+  stats() { return { frames: this.frames, visible: this.visible, running: this.running, dpr: this.e && this.e.dpr, mode: live.mode, word: live.word, places: live.slots.slice(), count: this.scene && this.scene.art && this.scene.art.n, error: this.error || null }; },
+
+  boot() {
+    const canvas = document.getElementById('gl'), start = () => {
+      try {
+        this.e = new Engine(canvas);
+        this.scene = new Cortex(this.e, document.getElementById('words'), live, { choose: (a, id) => this.choose(a, id), stop: () => this.stop() });
+        this.size(); this.scene.setCount(live.slots.length, true); this.e.wipe();
+      } catch (err) { this.error = String(err && err.message || err); console.error(this.error); }
+    };
+    canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); this.running = false; this.visible = false; document.body.classList.remove('shown'); this.shape([]); });
+    canvas.addEventListener('webglcontextrestored', () => { start(); if (live.mode !== 'idle') this.wake(); });
+    addEventListener('resize', () => { if (this.visible) { this.size(); this.settle(1); } });
+    addEventListener('keydown', ev => { if (ev.key === 'Escape' && this.visible) { this.stop(); this.hide(); } });
+    start();
+  },
+};
+
+jarvis.boot();

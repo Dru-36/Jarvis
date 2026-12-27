@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network*)
+(allow network-outbound (remote ip "localhost:8899"))
+(allow network* (remote unix-socket))
+(deny file-read* (subpath "/Users"))
+(deny file-write*)
+(allow file-write* (subpath "/private/tmp/jarvis-pentest/cache") (subpath "/private/tmp/jarvis-pentest/out") (subpath "/private/tmp/jarvis-pentest/tmp") (subpath "/private/var/folders") (literal "/dev/null") (literal "/dev/dtracehelper") (literal "/dev/tty"))

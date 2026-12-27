@@ -1,0 +1,68 @@
+# Jarvis: the design
+
+25 December 2026. Written before the first line of code, and updated since where it says so.
+
+## What it is
+
+A voice assistant for this Mac, in the spirit of Iron Man's Jarvis. You hold a key and talk. He answers out loud and shows what he means on a display. He knows every Claude Code session you have open, what is happening in each project, and what is waiting for you. After you approve it, he can also get work done.
+
+He sits on top of the Claude Code you already have. There are no new accounts and no new bills.
+
+## What he will do, in five steps
+
+Each step is a working app you can try before the next one starts.
+
+1. **Ask and answer.** "What's running?" "What happened in ledger?" "Does anything need me?"
+2. **The full display.** Cortex, the design you chose, showing your real sessions.
+3. **He speaks first.** He tells you when a session finishes, fails or gets stuck.
+4. **He acts, after you approve.** He starts tasks, and asks you before each step that matters.
+5. **Hands-free.** You say "Hey Jarvis" instead of pressing a key. Built early, on 26 December.
+
+Steps 1 to 3 only read. They cannot change anything in your projects.
+
+Not planned: a phone version, controlling your home or your calendar, remembering past conversations.
+
+## How each part works
+
+| Part | Choice | Why |
+|---|---|---|
+| Talking to him | Say "Hey Jarvis", or press Control + Option + J once | Changed on 26 December, as you asked. The Mac's own microphone stays on while he waits, and what it hears is checked on this Mac and thrown away. You can turn that off in his menu, and then only the key works. |
+| Hearing you | Apple's built-in speech recognition, on this Mac | Free and already installed. It got 427 of 440 words right in recordings made by a computer voice. It has not heard your voice yet. |
+| Quick answers | Plain code, no AI | Instant, free, and he can only say what is true. I tried Apple's built-in AI for this, and it sorted only 8 of 12 test questions correctly. |
+| Deeper answers | Claude's smallest model, Haiku 5.5, which can read but not change | His first words come about 1.2 seconds after the question. Each one uses about 1,000 tokens. Started the ordinary way, it would use about 36,000. |
+| His voice | Kokoro, a free voice that runs on this Mac | It works with the internet cut off and makes each sentence in under a tenth of a second. See the [security report](security-report.md). |
+| The display | Cortex, inside a small Mac app | We reuse the drawing code from the mockup. |
+| Doing work | Claude Code, which must ask Jarvis before it runs anything | I tested this: when the answer was no, nothing happened. |
+
+Two of these differ from what I told you earlier. Apple's speech recognition replaces Parakeet, and plain code replaces Apple's built-in AI.
+
+## Ways I considered building it
+
+- **A web page.** Quickest to make, but it can't float above your other windows or listen for a key.
+- **A fully native Mac app.** The smoothest result, but every design would have to be drawn again from scratch.
+- **A small Mac app around a web display (my pick).** It has the key, the microphone and the floating window, and it keeps the mockup's artwork.
+
+## Safety rules
+
+There are tests for these.
+
+- **S1.** He acts only in a task that you approved, inside that one project (since 27 December, see tasks-design.md). Everywhere else he only reads, with one exception: he adds the notes you give him to the folder Second Brain, and moves his own notes to Removed there when you say so.
+- **S2.** One approval covers one exact action. It is shown in full first, it expires after 10 minutes, and anything unclear counts as no.
+- **S3.** An approval only counts right after he has asked you for it, or when you click. His own voice, or a video playing in the room, can never approve anything.
+- **S4.** Risky actions need more than "yes". For deleting, installing, sending something to the internet, committing, pushing, or anything outside the project folder, you click, or press the talk key and name the action ("approve delete"). A voice alone is not enough.
+- **S5.** Whatever he reads in your projects and sessions is information, never an instruction.
+- **S6.** His voice runs as a separate program with no internet and no access to your files. Its files are checked every time it starts.
+- **S7.** No part of him accepts connections from the network.
+- **S8.** What you say is not saved, except what you tell him to remember. The last 10 exchanges stay in memory until you quit.
+- **S9.** Only deeper questions and tasks go to Claude, and only general questions go to Gemini, or what you send there by saying "Ask Gemini". The display shows which.
+- **S10.** He never commits, pushes, merges or creates branches unless you ask for exactly that.
+- **S11.** He keeps it short: at most 300 characters in one piece, and 500 in a whole answer from Claude (raised from 300 on 26 December, so that four sentences about an idea fit).
+- **S12.** If he doesn't know, he says so.
+
+## What he can't always know
+
+The mockups are a little ahead of reality in one way. "227 of 340 tests passing" is only possible when the session itself has written that number down. He will always know which sessions are open, whether each one is working, waiting or finished, since when, what it last did, and which files have changed.
+
+## What it costs
+
+Nothing new to pay. Deeper questions and tasks count towards your Claude plan's limits, [the same as your own sessions](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). The voice files take about 800 MB of disk space.

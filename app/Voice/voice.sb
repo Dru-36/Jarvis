@@ -1,0 +1,27 @@
+; His voice runs under these rules only. Parameters: APP, VOICE, OWN, PROGRAM (symlinks already resolved).
+(version 1)
+(allow default)
+(deny network*)
+(deny process-exec*)
+(allow process-exec* (literal (param "PROGRAM")))
+; no second process that could outlive him, no touching other programs.
+; Known limit: macOS has no rule that stops him looking up what other programs were started with
+(deny process-fork)
+(deny signal (target others))
+(deny file-read-data (subpath "/Users") (subpath "/private/tmp") (subpath "/private/var/folders"))
+; the pattern is his own corner of the Mac's temporary files, where macOS also puts files it is about to
+; save, models it has just built, and Apple's graphics code keeps its work (without that he is six times slower)
+(allow file-read-data (regex #"^/private/var/folders/[^/]+/[^/]+/([CT]/voicebox|T/TemporaryItems/NSIRD_voicebox_[^/]+|T/Kokoro[^/]*\.mlmodelc|T/TemporaryDirectory\.[^/]+|T/com\.apple\.MetalPerformanceShadersGraph|C/com\.apple\.metal)(/|$)") (subpath (param "APP")) (subpath (param "VOICE")) (subpath (param "OWN")))
+(deny file-write*)
+(allow file-write* (subpath (param "VOICE")) (subpath (param "OWN")) (regex #"^/private/var/folders/[^/]+/[^/]+/([CT]/voicebox|T/TemporaryItems/NSIRD_voicebox_[^/]+|T/Kokoro[^/]*\.mlmodelc|T/TemporaryDirectory\.[^/]+|T/com\.apple\.MetalPerformanceShadersGraph|C/com\.apple\.metal)(/|$)") (literal "/dev/null") (literal "/dev/dtracehelper"))
+(allow file-write-create (regex #"^/private/var/folders/[^/]+/[^/]+/T/TemporaryItems$"))   ; gone after a restart
+; he can't swap his own two folders for links, which the next start would trust
+(deny file-write-create file-write-unlink (literal (param "OWN")) (literal (param "VOICE")))
+; only the Mac services he needs, so he cannot ask another program to go online for him
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.appleneuralengine") (global-name "com.apple.MTLCompilerService")
+  (global-name "com.apple.system.opendirectoryd.membership") (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.bsd.dirhelper") (global-name "com.apple.system.notification_center") (global-name "com.apple.logd"))
+(deny lsopen)
+(deny appleevent-send)

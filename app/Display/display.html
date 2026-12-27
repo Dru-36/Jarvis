@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-TNp9k/w1G/8cnKgyWIHpk6EXcEG5ieJqmew/ClcFqyQ='">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>/* The see-through page, and the behaviour shared by captions. */
+:root { --ease: cubic-bezier(.23, 1, .32, 1); color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid #ffc37a; outline-offset: 2px; }
+#stage { position: fixed; inset: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 450ms ease, visibility 0s 450ms; }
+.shown #stage { opacity: 1; visibility: visible; transition: opacity 320ms ease; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.layer { position: absolute; inset: 0; overflow: hidden; }
+.cap { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.cap p { margin: 0 auto; text-wrap: balance; }
+.cap .him span { opacity: 0; transition: opacity 160ms ease; } .cap .him span.on { opacity: 1; }
+.cap[data-mode=listening] .him, .cap[data-mode=thinking] .him, .cap[data-mode=speaking] .you, .cap[data-mode=idle] .you { display: none; }
+dl, dt, dd { margin: 0; } ins, del { text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { #stage, .shown #stage { transition: none; } .cap .him span { transition: none; } }
+
+/* Cortex: the mockup's type and colours. Gold everywhere; white-blue only means "needs you". */
+.mind { font-family: "Gill Sans", "Avenir Next", system-ui, sans-serif; color: #ffe9cd; }
+.m-l { position: absolute; left: 0; top: 0; max-width: 250px; color: #e3a28a; white-space: nowrap; line-height: 1.25; padding: 2px 0; text-shadow: 0 0 4px #0a0402, 0 0 10px #0a0402; will-change: transform; }
+.m-l b, .m-l em, .m-l span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.m-l b { font-size: 20px; font-weight: 400; color: #ffe9cd; transition: color 500ms ease; }
+.m-l em { font-style: normal; font-size: 14px; color: #c99a7c; }
+.m-l span { font-size: 15.5px; transition: color 500ms ease; }
+.m-l.needsYou b, .m-l.needsYou span { color: #dff2ff; }
+.m-l.quiet { color: #977353; } .m-l.quiet b { color: #c09a75; }
+.m-l.failed span { color: #e8705c; }
+.m-more { position: absolute; left: 0; top: 0; font-size: 16px; color: #c99a7c; white-space: nowrap; text-shadow: 0 0 6px #0a0402; }
+.m-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.m-lines path { fill: none; stroke: #ffb566; transition: stroke 500ms ease; }
+.m-lines path.needsYou { stroke: #dff2ff; } .m-lines path.failed { stroke: #b4402f; }
+
+.m-panel { position: absolute; left: 60%; top: 41%; width: min(400px, calc(40% - 40px)); max-height: 76%; transform: translateY(-50%); opacity: 0; visibility: hidden; overflow: hidden auto; text-shadow: 0 0 6px #0c0304, 0 0 16px #0c0304; overflow-wrap: anywhere; scrollbar-width: thin; }
+.m-panel h2 { font-size: 40px; font-weight: 300; line-height: 1.15; color: #fff3e2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.m-panel .lede { font-size: 19px; line-height: 1.4; color: #f0b49c; margin: 4px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.m-panel .lede.needsYou, .m-panel .state.needsYou, .m-panel .row.ask dt { color: #dff2ff; }
+.m-panel .state { font-size: 16px; color: #d9a876; margin-top: 3px; } .m-panel .state.failed { color: #e8705c; }
+.m-panel dl { margin-top: 14px; }
+.m-panel .row { padding: 7px 0; font-size: 18px; line-height: 1.4; }
+.m-panel dt { color: #d58d74; font-size: 15.5px; }
+.m-panel dd { color: #fff0dc; }
+.m-panel .doing dd, .m-panel .ask dd, .m-panel .claim dd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.m-panel .file { display: flex; align-items: baseline; gap: 8px; font-size: 16px; line-height: 1.55; }
+.m-panel .path { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.m-panel .new { color: #d9a876; font-size: 14px; }
+.m-panel ins { color: #ffd98f; margin-left: auto; white-space: nowrap; } .m-panel del { color: #ff8f5e; white-space: nowrap; }
+.m-panel .rest { font-size: 15px; color: #d9a876; }
+.m-panel pre.exact { margin-top: 4px; max-height: 22vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #fff3e2; background: #1a0b06d9; border: 1px solid #7a4320; border-radius: 3px; padding: 9px 11px; text-shadow: none; -webkit-user-select: text; user-select: text; direction: ltr; unicode-bidi: bidi-override; }
+.m-panel .longer { font-size: 14px; color: #ffc37a; margin-top: 4px; }
+.m-panel .acts { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.m-panel .yes, .m-panel .no { font: inherit; font-size: 18px; border-radius: 3px; padding: 9px 26px; transition: transform 140ms var(--ease); text-shadow: none; }
+.m-panel .yes { color: #0d1a22; background: #dff2ff; border: 1px solid #dff2ff; }
+.m-panel .no { color: #ffe9cd; background: #1a0b06cc; border: 1px solid #a86a3a; }
+.m-panel .yes:active, .m-panel .no:active { transform: scale(.97); }
+.m-panel .or { color: #d9a876; font-size: 16px; }
+
+.mind .cap { bottom: 6%; font-size: 31px; line-height: 1.28; font-weight: 300; text-shadow: 0 0 6px #0c0304, 0 0 16px #0c0304; }
+.mind .cap .him { width: fit-content; max-width: min(30em, 88%); color: #fff6ea; pointer-events: auto; unicode-bidi: plaintext; overflow-wrap: anywhere; }
+.mind .cap .you { max-width: min(30em, 88%); color: #e3a28a; unicode-bidi: plaintext; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mind .cap .mark { display: flex; justify-content: center; align-items: center; gap: 9px; font-size: 15px; letter-spacing: .02em; color: #e8b483; margin-bottom: 8px; }
+.mind .cap .hint { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; font-size: 16px; line-height: 1.3; color: #e8b483; opacity: 0; transition: opacity 200ms ease-out; }
+.mind .cap .hint.on { opacity: 1; }
+.mind .cap .mark i { width: 7px; height: 7px; background: #ffc37a; transform: rotate(45deg); box-shadow: 0 0 9px #ff9a3c; }
+.mind .cap::before { content: ""; position: absolute; left: 50%; top: 50%; width: 1000px; height: 190px; transform: translate(-50%, -50%); z-index: -1; background: radial-gradient(closest-side, #0e0705b3 20%, #0e070500); }
+.mind .cap:not(:has(.him span, .you:not(:empty)))::before { display: none; }
+
+/* An approval must show its buttons without scrolling, even with a long command on a small screen. */
+.m-panel[data-kind=approval] { top: 44%; max-height: 84%; }
+.m-panel[data-kind=approval] h2 { font-size: clamp(30px, 4.4vh, 40px); }
+.m-panel[data-kind=approval] pre.exact { max-height: 20vh; }
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="gl"></canvas><div id="words"></div></main>
+<script>// Small WebGL2 renderer: glowing lines, points and translucent faces, with bloom.
+// Copied from the mockup. One change: the last pass writes premultiplied alpha, so the page is see-through.
+// Written from scratch so the visual layer has no third-party code in it.
+'use strict';
+
+const V = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 4);
+const TAU = Math.PI * 2;
+
+// Repeatable random numbers, so the artwork is the same on every launch.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// A spring that can be retargeted mid-flight without a jump.
+class Spring {
+  constructor(v = 0, response = 0.45, damping = 1) { this.x = v; this.v = 0; this.to = v; this.r = response; this.d = damping; }
+  step(dt) {
+    const w = TAU / this.r, n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    for (let i = 0; i < n; i++) { this.v += (w * w * (this.to - this.x) - 2 * this.d * w * this.v) * h; this.x += this.v * h; }
+    return this.x;
+  }
+  snap(v) { this.x = this.to = v; this.v = 0; }
+}
+
+const M4 = {
+  ident: () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; },
+  persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; },
+  move: (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1],
+  scale: s => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1],
+  rx(a) { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; },
+  ry(a) { const c = Math.cos(a), s = Math.sin(a); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; },
+  rz(a) { const c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; },
+  apply(m, p) { return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14], m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]]; },
+};
+
+const LINE_F = 19, POINT_F = 12, FACE_F = 11;
+
+class Engine {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('WebGL2 is not available');
+    this.hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('OES_texture_float_linear');
+    this.quad = gl.createVertexArray();
+    this.corner = this.staticBuf(new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]));
+    this.square = this.staticBuf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+    this.post();
+    this.targets = null;
+  }
+  staticBuf(data) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(t); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => (i + 3) + ' ' + l).join('\n'));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace(/\[0\]$/, ''); u[k] = { loc: gl.getUniformLocation(p, a.name), type: a.type, size: a.size }; }
+    return { p, u };
+  }
+  set(prog, vals) {
+    const gl = this.gl;
+    for (const k in vals) {
+      const d = prog.u[k]; if (!d) continue; const v = vals[k];
+      switch (d.type) {
+        case gl.FLOAT: d.size > 1 ? gl.uniform1fv(d.loc, v) : gl.uniform1f(d.loc, v); break;
+        case gl.FLOAT_VEC2: gl.uniform2fv(d.loc, v); break;
+        case gl.FLOAT_VEC3: gl.uniform3fv(d.loc, v); break;
+        case gl.FLOAT_VEC4: gl.uniform4fv(d.loc, v); break;
+        case gl.FLOAT_MAT4: gl.uniformMatrix4fv(d.loc, false, v); break;
+        default: gl.uniform1i(d.loc, v);
+      }
+    }
+  }
+  // Every material shares this head. `deform` moves a point; `tint` changes its colour.
+  static HEAD = `
+    uniform mat4 uView, uModel; uniform vec2 uRes; uniform float uTime, uLevel, uPx, uGain;
+    uniform float uFocusZ, uDof;
+    float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
+  `;
+  // deform: vec3 deform(vec3 p, vec4 e, float u) ; tint: vec4 tint(vec4 c, vec3 p, vec4 e, float u)
+  lineMaterial(glsl = '') {
+    const hook = glsl || 'vec3 deform(vec3 p, vec4 e, float u){ return p; } vec4 tint(vec4 c, vec3 p, vec4 e, float u){ return c; }';
+    return this.program(`
+      layout(location=0) in vec2 k; layout(location=1) in vec3 a; layout(location=2) in vec3 b; layout(location=3) in vec4 col;
+      layout(location=4) in float wid; layout(location=5) in vec4 ex; layout(location=6) in vec2 uv;
+      ${Engine.HEAD}
+      ${hook}
+      out vec4 vC; out float vS; out float vW;
+      void main(){
+        vec3 pa = deform(a, ex, uv.x), pb = deform(b, ex, uv.y);
+        vec4 A = uView * uModel * vec4(pa, 1.), B = uView * uModel * vec4(pb, 1.);
+        float n = .02;
+        if (A.w < n && B.w < n) { gl_Position = vec4(2.,2.,2.,1.); return; }
+        if (A.w < n) A = mix(B, A, (B.w - n) / (B.w - A.w)); else if (B.w < n) B = mix(A, B, (A.w - n) / (A.w - B.w));
+        vec2 sa = A.xy / A.w * uRes * .5, sb = B.xy / B.w * uRes * .5, d = sb - sa; float L = length(d);
+        d = L > 1e-4 ? d / L : vec2(1.,0.);
+        vec4 P = mix(A, B, k.x);
+        float blur = uDof * abs(P.w - uFocusZ) / max(P.w, .1);
+        float w = max(wid, .6) * uPx + blur * uPx, half_ = w * .5 + 1.25;
+        vec2 off = vec2(-d.y, d.x) * k.y * half_ + d * (k.x * 2. - 1.) * min(half_, 1.5);
+        P.xy += off / (uRes * .5) * P.w;
+        gl_Position = P; vS = k.y * half_; vW = w * .5;
+        vec4 c = mix(tint(col, a, ex, uv.x), tint(col, b, ex, uv.y), k.x);
+        vC = vec4(c.rgb, c.a * min(1., wid * uPx / max(w, .001) + .0) * uGain);
+      }`, `
+      in vec4 vC; in float vS; in float vW; out vec4 o;
+      void main(){ float a = 1. - smoothstep(vW - .5, vW + 1., abs(vS)); o = vec4(vC.rgb * vC.a * a, 1.); }`);
+  }
+  pointMaterial(glsl = '') {
+    const hook = glsl || 'vec3 deform(vec3 p, vec4 e, float u){ return p; } vec4 tint(vec4 c, vec3 p, vec4 e, float u){ return c; }';
+    return this.program(`
+      layout(location=0) in vec2 k; layout(location=1) in vec3 a; layout(location=2) in float siz; layout(location=3) in vec4 col; layout(location=4) in vec4 ex;
+      ${Engine.HEAD}
+      ${hook}
+      out vec2 vK; out vec4 vC;
+      void main(){
+        vec4 P = uView * uModel * vec4(deform(a, ex, 0.), 1.);
+        if (P.w < .02) { gl_Position = vec4(2.,2.,2.,1.); return; }
+        float blur = uDof * 1.6 * abs(P.w - uFocusZ) / max(P.w, .1);
+        float r = siz * uPx * .5, R = r + blur * uPx + .75;
+        P.xy += k * R / (uRes * .5) * P.w; gl_Position = P; vK = k;
+        vec4 c = tint(col, a, ex, 0.); vC = vec4(c.rgb, c.a * uGain * min(1., (r * r + .5) / (R * R)) );
+      }`, `
+      in vec2 vK; in vec4 vC; out vec4 o;
+      void main(){ float d = length(vK); float a = smoothstep(1., .15, d); o = vec4(vC.rgb * vC.a * a * a, 1.); }`);
+  }
+  faceMaterial(glsl = '') {
+    const hook = glsl || 'vec3 deform(vec3 p, vec4 e, float u){ return p; } vec4 tint(vec4 c, vec3 p, vec4 e, float u){ return c; }';
+    return this.program(`
+      layout(location=0) in vec3 a; layout(location=1) in vec4 col; layout(location=2) in vec4 ex;
+      ${Engine.HEAD}
+      ${hook}
+      out vec4 vC;
+      void main(){ gl_Position = uView * uModel * vec4(deform(a, ex, 0.), 1.); vec4 c = tint(col, a, ex, 0.); vC = vec4(c.rgb, c.a * uGain); }`, `
+      in vec4 vC; out vec4 o; void main(){ o = vec4(vC.rgb * vC.a, 1.); }`);
+  }
+  batch(kind, dynamic = true) {
+    const gl = this.gl, F = { line: LINE_F, point: POINT_F, face: FACE_F }[kind], vao = gl.createVertexArray(), buf = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    const attr = (list, div) => { let o = 0; for (const [loc, n] of list) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, F * 4, o * 4); gl.vertexAttribDivisor(loc, div); o += n; } };
+    if (kind !== 'face') { gl.bindBuffer(gl.ARRAY_BUFFER, kind === 'line' ? this.corner : this.square); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    if (kind === 'line') attr([[1, 3], [2, 3], [3, 4], [4, 1], [5, 4], [6, 2]], 1);
+    if (kind === 'point') attr([[1, 3], [2, 1], [3, 4], [4, 4]], 1);
+    if (kind === 'face') attr([[0, 3], [1, 4], [2, 4]], 0);
+    gl.bindVertexArray(null);
+    return new Batch(this, kind, F, vao, buf, dynamic);
+  }
+  draw(batch, mat, uniforms = {}) {
+    if (!batch.n) return; const gl = this.gl; batch.flush();
+    gl.useProgram(mat.p);
+    this.set(mat, { uView: this.view, uModel: uniforms.uModel || M4.ident(), uRes: [this.w, this.h], uTime: this.time, uLevel: this.level || 0, uPx: this.dpr, uGain: 1, uDof: 0, uFocusZ: 1, ...uniforms });
+    gl.bindVertexArray(batch.vao);
+    if (batch.kind === 'face') gl.drawArrays(gl.TRIANGLES, 0, batch.n); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.n);
+    gl.bindVertexArray(null);
+  }
+  resize(cssW, cssH, dpr) {
+    const w = Math.max(2, Math.round(cssW * dpr)), h = Math.max(2, Math.round(cssH * dpr));
+    if (this.w === w && this.h === h && this.targets) return;
+    this.w = this.canvas.width = w; this.h = this.canvas.height = h; this.dpr = dpr; this.cssW = cssW; this.cssH = cssH;
+    const gl = this.gl; if (this.targets) for (const t of this.targets) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    this.targets = []; let tw = w, th = h;
+    for (let i = 0; i < 7; i++) { this.targets.push(this.target(tw, th)); tw = Math.max(1, tw >> 1); th = Math.max(1, th >> 1); }
+  }
+  target(w, h) {
+    const gl = this.gl, tex = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (this.hdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, w, h };
+  }
+  post() {
+    const vs = 'layout(location=0) in vec2 k; out vec2 v; void main(){ v = k * .5 + .5; gl_Position = vec4(k, 0., 1.); }';
+    const gl = this.gl; gl.bindVertexArray(this.quad); gl.bindBuffer(gl.ARRAY_BUFFER, this.square); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    this.down = this.program(vs, `in vec2 v; out vec4 o; uniform sampler2D s; uniform vec2 px;
+      void main(){ vec3 c = texture(s, v).rgb * .125;
+        c += (texture(s, v + px * vec2(-1.,-1.)).rgb + texture(s, v + px * vec2(1.,-1.)).rgb + texture(s, v + px * vec2(-1.,1.)).rgb + texture(s, v + px * vec2(1.,1.)).rgb) * .125;
+        c += (texture(s, v + px * vec2(-2.,0.)).rgb + texture(s, v + px * vec2(2.,0.)).rgb + texture(s, v + px * vec2(0.,-2.)).rgb + texture(s, v + px * vec2(0.,2.)).rgb) * .0625;
+        c += (texture(s, v + px * vec2(-2.,-2.)).rgb + texture(s, v + px * vec2(2.,-2.)).rgb + texture(s, v + px * vec2(-2.,2.)).rgb + texture(s, v + px * vec2(2.,2.)).rgb) * .03125;
+        o = vec4(min(c, vec3(40.)), 1.); }`);
+    this.up = this.program(vs, `in vec2 v; out vec4 o; uniform sampler2D s; uniform vec2 px; uniform float g;
+      void main(){ vec3 c = texture(s, v).rgb * 4.;
+        c += (texture(s, v + px * vec2(-1.,0.)).rgb + texture(s, v + px * vec2(1.,0.)).rgb + texture(s, v + px * vec2(0.,-1.)).rgb + texture(s, v + px * vec2(0.,1.)).rgb) * 2.;
+        c += texture(s, v + px * vec2(-1.,-1.)).rgb + texture(s, v + px * vec2(1.,-1.)).rgb + texture(s, v + px * vec2(-1.,1.)).rgb + texture(s, v + px * vec2(1.,1.)).rgb;
+        o = vec4(c / 16. * g, 1.); }`);
+    this.final = this.program(vs, `in vec2 v; out vec4 o; uniform sampler2D s, b; uniform vec2 res; uniform vec3 bgA, bgB, glow; uniform vec2 glowAt; uniform float bloom, time, vig, ca, grain, glowR, veil;
+      float n(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
+      void main(){
+        vec2 c = v - .5; float asp = res.x / res.y, r2 = dot(c, c);
+        vec2 q = c * ca * r2;
+        vec3 sc = vec3(texture(s, v + q).r, texture(s, v).g, texture(s, v - q).b);
+        vec3 bl = texture(b, v).rgb;
+        vec3 bg = mix(bgB, bgA, smoothstep(0., 1., v.y));
+        vec2 gp = (v - glowAt) * vec2(asp, 1.); bg += glow * exp(-dot(gp, gp) / (glowR * glowR));
+        vec3 x = sc + bl * bloom; x = x / (1. + max(max(x.r, x.g), x.b) * .32);   // keeps hue when bright
+        x += bg; x *= 1. - vig * smoothstep(.12, .62, r2);
+        x = pow(max(x, 0.), vec3(1. / 1.06));
+        x = clamp(x + (n(v * res) - .5) * grain, 0., 1.);
+        // Premultiplied: never less than the veil, and as solid as the light is bright.
+        float al = max(veil, max(max(x.r, x.g), x.b)); o = vec4(x, al); }`);
+  }
+  begin(view) {
+    const gl = this.gl; this.view = view; const t = this.targets[0];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, t.w, t.h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  }
+  blit(prog, dst, uni, blend) {
+    const gl = this.gl; gl.useProgram(prog.p); gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, dst ? dst.w : this.w, dst ? dst.h : this.h);
+    if (blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND); this.set(prog, uni); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null);
+  }
+  end(look) {
+    const gl = this.gl, T = this.targets, tex = (t, u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t.tex); };
+    for (let i = 1; i < T.length; i++) { tex(T[i - 1], 0); this.blit(this.down, T[i], { s: 0, px: [1 / T[i - 1].w, 1 / T[i - 1].h] }); }
+    for (let i = T.length - 1; i > 1; i--) { tex(T[i], 0); this.blit(this.up, T[i - 1], { s: 0, px: [1 / T[i].w, 1 / T[i].h], g: look.spread ?? 0.85 }, true); }
+    tex(T[0], 0); tex(T[1], 1);
+    this.blit(this.final, null, { s: 0, b: 1, res: [this.w, this.h], time: (this.time * 7) % 10, bloom: 0.5, vig: 0.6, ca: 0.0, grain: 0.018, glow: [0, 0, 0], glowAt: [0.5, 0.5], glowR: 0.5, bgA: [0, 0, 0], bgB: [0, 0, 0], veil: .88, ...look });
+  }
+  // Leaves nothing at all on screen.
+  wipe() { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  free(batch) { this.gl.deleteVertexArray(batch.vao); this.gl.deleteBuffer(batch.buf); }
+  // World position to CSS pixels, for placing real text over the drawing.
+  project(p, model) {
+    const w = model ? M4.apply(model, p) : [p[0], p[1], p[2], 1], c = M4.apply(this.view, w);
+    return { x: (c[0] / c[3] * .5 + .5) * this.cssW, y: (.5 - c[1] / c[3] * .5) * this.cssH, z: c[3], ok: c[3] > 0.05 };
+  }
+}
+
+class Batch {
+  constructor(e, kind, F, vao, buf, dynamic) { Object.assign(this, { e, kind, F, vao, buf, dynamic }); this.d = new Float32Array(F * 1024); this.n = 0; this.dirty = false; this.cap = 0; }
+  clear() { this.n = 0; this.dirty = true; return this; }
+  room() { if ((this.n + 1) * this.F > this.d.length) { const g = new Float32Array(this.d.length * 2); g.set(this.d); this.d = g; } this.dirty = true; return this.n++ * this.F; }
+  line(a, b, c, w = 1, ex, u0 = 0, u1 = 1) { const d = this.d.length < (this.n + 1) * this.F ? null : this.d; const o = this.room(), t = d || this.d; t[o] = a[0]; t[o + 1] = a[1]; t[o + 2] = a[2]; t[o + 3] = b[0]; t[o + 4] = b[1]; t[o + 5] = b[2]; t[o + 6] = c[0]; t[o + 7] = c[1]; t[o + 8] = c[2]; t[o + 9] = c[3] ?? 1; t[o + 10] = w; if (ex) { t[o + 11] = ex[0]; t[o + 12] = ex[1]; t[o + 13] = ex[2]; t[o + 14] = ex[3]; } else t[o + 11] = t[o + 12] = t[o + 13] = t[o + 14] = 0; t[o + 15] = u0; t[o + 16] = u1; t[o + 17] = 0; t[o + 18] = 0; }
+  point(p, size, c, ex) { const o = this.room(), t = this.d; t[o] = p[0]; t[o + 1] = p[1]; t[o + 2] = p[2]; t[o + 3] = size; t[o + 4] = c[0]; t[o + 5] = c[1]; t[o + 6] = c[2]; t[o + 7] = c[3] ?? 1; for (let i = 0; i < 4; i++) t[o + 8 + i] = ex ? ex[i] : 0; }
+  vert(p, c, ex) { const o = this.room(), t = this.d; t[o] = p[0]; t[o + 1] = p[1]; t[o + 2] = p[2]; t[o + 3] = c[0]; t[o + 4] = c[1]; t[o + 5] = c[2]; t[o + 6] = c[3] ?? 1; for (let i = 0; i < 4; i++) t[o + 7 + i] = ex ? ex[i] : 0; }
+  tri(a, b, c, col, ex) { this.vert(a, col, ex); this.vert(b, col, ex); this.vert(c, col, ex); }
+  flush() {
+    if (!this.dirty) return; const gl = this.e.gl, len = this.n * this.F; gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    if (len > this.cap) { this.cap = this.d.length; gl.bufferData(gl.ARRAY_BUFFER, this.d, this.dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); } else gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.d, 0, len);
+    this.dirty = false;
+  }
+}
+
+// Cortex: a gold circuit shell with living neurons inside, one knot and one region of the shell per session.
+// Copied from the mockup (cortex.js, Synapse and Kin in minds.js, circuit() in mind.js, captions in app.js)
+// and changed to take its places, words and facts from real sessions. It only reads `live`; it never talks to the app.
+'use strict';
+
+const DEG = Math.PI / 180, NEURON = .86, SLOTS = 8;   // the living part sits just inside the shell
+const STATE_N = { quiet: 0, working: 1, needsYou: 2, finished: 3, failed: 4 };
+
+// Where the knots sit, as [turn, tilt] in degrees, spread over the front. Left to right.
+const PLACES = [
+  [],
+  [[0, 8]],
+  [[-32, 4], [32, -4]],
+  [[-40, -18], [0, 30], [40, -18]],
+  [[-40, 24], [-30, -26], [30, -26], [40, 24]],
+  [[-58, 20], [-27, -30], [4, 33], [33, -22], [62, 16]],   // the mockup's own five
+  [[-58, -12], [-38, 28], [-9, -30], [9, 33], [38, -28], [58, 14]],
+  [[-60, 16], [-36, -24], [-24, 36], [0, -10], [24, 36], [36, -24], [60, 16]],
+  [[-62, 18], [-50, -20], [-22, 38], [-18, -34], [18, -34], [22, 38], [50, -20], [62, 18]],
+];
+const placesFor = n => PLACES[n].map(([a, b]) => [Math.sin(a * DEG) * Math.cos(b * DEG), Math.sin(b * DEG), Math.cos(a * DEG) * Math.cos(b * DEG)]);
+const pad = (list, fill) => Array.from({ length: SLOTS }, (_, i) => list[i] ?? fill);
+
+const INNER = `uniform float uSt[8], uHot[8], uFoc[8]; uniform vec3 uDirs[8]; uniform float uAny, uThink, uIn, uWave, uHeart, uSize; uniform int uWaveAt;
+  vec3 deform(vec3 p, vec4 e, float u){ float r = length(p); vec3 q = p + .014 * sin(uTime * vec3(.7, .9, .6) + p.yzx * 6.); q *= 1. + uLevel * .055 * sin(r * 10. - uTime * 11.) + uLevel * .03 - uThink * .05; return q * mix(.55, 1., 1. - pow(1. - uIn, 3.)); }
+  vec4 tint(vec4 c, vec3 p, vec4 e, float u){ int k = int(e.x); float st = uSt[k], f = uFoc[k], near = 1. - smoothstep(.22 * uSize, .52 * uSize, distance(p, uDirs[k] * .64));
+    float sp = (st < .5 ? 0. : st < 1.5 ? .55 : st < 2.5 ? .0 : st < 3.5 ? .10 : 0.) + uThink * 1.5, x = fract(u - uTime * sp * (.7 + e.z * .6) + e.y), pulse = exp(-x * 11.) * step(.001, sp);
+    vec3 col = mix(vec3(.95, .20, .10), vec3(1., .64, .26), e.z); float a = c.a * (.6 + near * .6); a += pulse * (.35 + near * .5) * step(.01, e.w); col = mix(col, vec3(1., .93, .74), pulse * .85);
+    float hot = uHot[k] * near; col = mix(col, vec3(.70, .88, 1.), hot); a *= mix(1., .34 + .10 * sin(uTime * 2.4), hot); if (st < .5) a *= mix(1., .32, near);
+    if (st > 3.5) { col = mix(col, vec3(.42, .022, .02), near); a *= mix(1., .30, near); }
+    if (uHeart > 0.) { float core = 1. - smoothstep(.05, .20, distance(p, uDirs[k] * .68));
+      a *= e.w > .85 ? mix(1.5, 2.1, f) * (1. + 1.1 * hot * f) * (st > 3.5 ? .45 : 1.) : mix(1., .20 - .11 * f, core * uHeart);
+      if (e.w > .85 && st < 3.5) col = mix(col, mix(vec3(1., .95, .82), vec3(1., .86, .52), f), .7 * (1. - hot)); }
+    a *= mix(1., mix(.32, 1.3 - .3 * uHeart * f, f), uAny);
+    float w = distance(p, uDirs[uWaveAt] * .64) - uWave * .6; a += exp(-w * w * 120.) * 1.1 * step(0., uWave);
+    float z = (uModel * vec4(p, 0.)).z; a *= mix(.22, 1., smoothstep(-.85, .6, z)); return vec4(col, a * clamp(uIn * 2. - length(p) * .9, 0., 1.)); }`;
+
+const SHELL = `uniform float uSt[8], uHot[8], uFoc[8], uBand[24]; uniform vec3 uDirs[8], uAt; uniform float uAny, uThink, uWave, uIn, uOpen, uTight; uniform int uWaveAt;
+  vec3 deform(vec3 p, vec4 e, float u){
+    vec3 n = normalize(p); float r = length(p); int b = int(clamp(abs(n.y) * 23., 0., 23.)); float g = clamp(uIn * 1.6 - e.w * .6, 0., 1.); g = 1. - pow(1. - g, 3.);
+    r *= mix(1.5, 1., g) * (1. + uBand[b] * .085 * (.5 + e.z * .6) + uLevel * .018 - uThink * .045);
+    float a = uThink * (e.z - .45) * 1.5 * sin(uTime * 2.1), c = cos(a), s = sin(a); n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
+    float th = acos(clamp(dot(n, uAt), -1., 1.)), to = th + uOpen * (.44 + .05 * e.z) * pow(1. - th / 3.1416, 2.); vec3 side = n - uAt * dot(n, uAt); side /= max(length(side), 1e-4);
+    n = uAt * cos(to) + side * sin(to); r *= 1. + uOpen * .06 * exp(-th * th * 4.); return n * r; }
+  vec4 tint(vec4 c, vec3 p, vec4 e, float u){
+    int k = int(e.x); vec3 n = normalize(p); float st = uSt[k], f = uFoc[k], near = max(0., dot(n, uDirs[k])), th = acos(clamp(dot(n, uAt), -1., 1.));
+    float sp = (st < .5 ? 0. : st < 1.5 ? .42 : st < 2.5 ? 0. : st < 3.5 ? .07 : 0.) + uThink * 1.3, x = fract(u * .55 - uTime * sp + e.y), pulse = exp(-x * 9.) * step(.001, sp);
+    vec3 col = mix(vec3(1., .34, .07), vec3(1., .70, .28), e.z); float a = c.a * (.40 + e.z * .28) + pulse * (st > .5 ? .7 : .25); col = mix(col, vec3(1., .91, .68), pulse * .8);
+    float knot = smoothstep(uTight, .98, near), hot = uHot[k] * knot; col = mix(col, vec3(.74, .90, 1.), hot * .9); a *= 1. + hot * .25 * sin(uTime * 2.4); if (st < .5) a *= mix(1., .4, smoothstep(.55, .85, near));
+    if (st > 3.5) { col = mix(col, vec3(.45, .03, .025), knot * .92); a *= mix(1., .55, knot); }
+    a *= mix(1., mix(.40, 1.1, f), uAny); a *= 1. - uOpen * (1. - smoothstep(.24, .36, th)); a *= 1. + uOpen * .9 * exp(-pow((th - .40) * 8., 2.));   // the lip of the opening catches the light
+    float w = acos(clamp(dot(n, uDirs[uWaveAt]), -1., 1.)) - max(0., uWave - .5); a += exp(-w * w * 60.) * 1.1 * step(.5, uWave) * smoothstep(3.6, 2., uWave);
+    float z = (uModel * vec4(p, 0.)).z / length(uModel[0].xyz); a *= mix(.12, 1., smoothstep(-.75, .65, z)); return vec4(col, a * clamp(uIn * 1.6 - e.w * .6, 0., 1.)); }`;
+
+// The geometry for a given number of knots.
+class CortexArt {
+  constructor(e, n) {
+    this.e = e; this.n = n; this.dirs = placesFor(n);
+    this.size = Math.min(1, Math.sqrt(5 / Math.max(1, n)));
+    const dirs = this.dirs;
+    const reg = p => { const m = V.norm(p); let b = 0, best = -9; dirs.forEach((d, i) => { const x = V.dot(m, d); if (x > best) { best = x; b = i; } }); return b; };
+    const L = this.L = e.batch('line', false), P = this.P = e.batch('point', false);
+    this.tissue(reg, L, P); this.chips(L, P);
+    // The shell is the original's own circuitry, outer layers only.
+    this.SL = e.batch('line', false); this.SP = e.batch('point', false); this.circuit(reg);
+    this.tight = .84 + .06 * (1 - this.size) / (1 - Math.sqrt(5 / 8));
+  }
+  tissue(reg, L, P) {
+    const r = rng(415), n3 = () => { const y = r() * 2 - 1, a = r() * TAU, s = Math.sqrt(1 - y * y); return [s * Math.cos(a), y, s * Math.sin(a)]; }, dirs = this.dirs, q = this.size, cells = [];
+    dirs.forEach((c, k) => { for (let i = 0; i < 17; i++) cells.push({ p: V.add(V.mul(c, .64), V.mul(n3(), Math.pow(r(), .7) * .27 * q)), k, big: i === 0 }); });
+    dirs.forEach((c, k) => { cells.find(x => x.k === k && x.big).p = V.mul(c, .66); });
+    for (let i = 0; i < 95 + Math.max(0, 5 - this.n) * 14; i++) { const p = V.mul(n3(), .25 + Math.pow(r(), .5) * .72); cells.push({ p, k: reg(p), big: false }); }
+    const grow = (p, dir, n, w, ex, u) => { for (let i = 0; i < n; i++) { dir = V.norm(V.add(dir, V.mul(n3(), .48))); const next = V.add(p, V.mul(dir, .020 + r() * .020)); L.line(p, next, [1, 1, 1, .16 + w * .15], Math.max(.8, w), ex, u, u + .06); u += .06; p = next; w *= .87; if (r() < .20 && n - i > 2) grow(p, V.norm(V.add(dir, V.mul(n3(), .9))), n - i - 2, w * .8, ex, u); } P.point(p, 1.6 + r(), [1, 1, 1, .5], ex); };
+    for (const c of cells) { const z = r(), ex = [c.k, r(), z, .5], n = c.big ? 11 : 4 + Math.floor(r() * 4); for (let i = 0; i < n; i++) grow(c.p, n3(), c.big ? 11 : 6 + Math.floor(r() * 5), c.big ? 2.6 : 1.7, ex, 0); P.point(c.p, c.big ? 15 : 5 + r() * 4, [1, 1, 1, c.big ? 1 : .8], ex); P.point(c.p, c.big ? 34 : 14, [1, 1, 1, .14], ex); }
+    for (let t = 0; t < 330; t++) { const a = cells[Math.floor(r() * cells.length)], pool = r() < .6 ? cells.filter(x => x.k === a.k) : cells, b = pool[Math.floor(r() * pool.length)]; if (a === b) continue; const m = V.add(V.mul(V.add(a.p, b.p), .5 * (.72 + r() * .3)), V.mul(n3(), .10)), ex = [a.k, r(), r() * .9, .8], N = 18, at = x => V.add(V.add(V.mul(a.p, (1 - x) * (1 - x)), V.mul(m, 2 * x * (1 - x))), V.mul(b.p, x * x)); for (let i = 0; i < N; i++) L.line(at(i / N), at((i + 1) / N), [1, 1, 1, .15], 1, ex, i / N * .9, (i + 1) / N * .9); }
+    for (let i = 0; i < 1100; i++) { const R = .2 + Math.pow(r(), .5) * 1.5, p = V.mul(n3(), R); P.point(p, .9 + r() * 1.3, [1, 1, 1, .10 + r() * .16], [reg(p), r(), r(), 0]); }
+  }
+  // At the heart of each knot sits a chip, and nerves climb from it into the shell.
+  chips(L, P) {
+    const r = rng(3150), q = Math.max(.82, this.size);
+    this.dirs.forEach((c, k) => {
+      const a = V.norm(V.cross([0, 1, 0], c)), b = V.cross(c, a), at = (x, y) => V.add(V.mul(c, .70), V.add(V.mul(a, x * q), V.mul(b, y * q))), ex = [k, .1, 1, .95];
+      for (const [s, w, al] of [[.030, 2, .9], [.048, 1, .55], [.078, 1.5, .75]]) for (let j = 0; j < 4; j++) { const p = [[-s, -s], [s, -s], [s, s], [-s, s]], m = p[j], n = p[(j + 1) % 4]; if (s > .07) { L.line(at(...m), at(lerp(m[0], n[0], .36), lerp(m[1], n[1], .36)), [1, 1, 1, al], w, ex, 0, .05); L.line(at(lerp(n[0], m[0], .36), lerp(n[1], m[1], .36)), at(...n), [1, 1, 1, al], w, ex, 0, .05); } else L.line(at(...m), at(...n), [1, 1, 1, al], w, ex, 0, .05); }
+      for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) { L.line(at(i * .018, s * .048), at(i * .018, s * .068), [1, 1, 1, .6], 1, ex, 0, .05); L.line(at(s * .048, i * .018), at(s * .068, i * .018), [1, 1, 1, .6], 1, ex, 0, .05); }
+      const s = this.size;
+      for (let t = 0; t < 26; t++) { const x = (r() * 2 - 1) * .62 * s, y = (r() * 2 - 1) * .62 * s, off = V.add(V.mul(a, x), V.mul(b, y)), end = V.mul(V.norm(V.add(c, off)), .985 / NEURON), from = V.add(V.mul(c, .66), V.mul(off, .22)), mid = V.add(V.mul(c, .90), V.mul(off, .38 + r() * .2)), N = 16, on = v => V.add(V.add(V.mul(from, (1 - v) * (1 - v)), V.mul(mid, 2 * v * (1 - v))), V.mul(end, v * v)), e2 = [k, r(), .9, .8]; for (let i = 0; i < N; i++) L.line(on(i / N), on((i + 1) / N), [1, 1, 1, .20], 1.1, e2, i / N * .9, (i + 1) / N * .9); P.point(end, 3.4, [1, 1, 1, .8], e2); }
+    });
+  }
+  // Traces walk a square grid on each face of a cube, then the cube is inflated to a sphere.
+  circuit(reg) {
+    const r = rng(2015), G = 26, faces = [(u, v) => [u, v, 1], (u, v) => [-u, v, -1], (u, v) => [1, v, -u], (u, v) => [-1, v, u], (u, v) => [u, 1, -v], (u, v) => [u, -1, v]];
+    const far = p => Math.hypot(...p) > .85, line = (a, b, ...x) => far(a) && far(b) && this.SL.line(a, b, ...x), point = (p, ...x) => far(p) && this.SP.point(p, ...x);
+    const pt = (f, i, j, R) => { const s = x => Math.tan((x / G) * Math.PI / 4); return V.mul(V.norm(faces[f](s(i), s(j))), R); };
+    for (const [R, count, zv] of [[1, 190, 1.0], [.90, 130, .8], [.77, 84, .55], [.60, 52, .3], [.40, 26, .1]]) for (let f = 0; f < 6; f++) {
+      const used = new Set(), key = (i, j) => i * 1000 + j;
+      for (let t = 0; t < count / 1.6; t++) {
+        let i = Math.round((r() * 2 - 1) * G), j = Math.round((r() * 2 - 1) * G), d = Math.floor(r() * 4), n = 4 + Math.floor(r() * r() * 30), u = 0; if (used.has(key(i, j))) continue; const k = reg(pt(f, i, j, 1)), ph = r(), w = r(), ex = [k, ph, zv, w], wid = r() < .14 ? 1.9 : 1, al = .26 + r() * .30; let p = pt(f, i, j, R), first = p, steps = 0;
+        while (n-- > 0) { if (r() < .30) d = (d + (r() < .5 ? 1 : 3)) % 4; const ni = i + [1, 0, -1, 0][d], nj = j + [0, 1, 0, -1][d]; if (Math.abs(ni) > G || Math.abs(nj) > G || used.has(key(ni, nj))) { d = (d + 1) % 4; continue; } used.add(key(ni, nj)); const next = pt(f, ni, nj, R); line(p, next, [1, .6, .2, al], wid, ex, u, u + .10); u += .10; p = next; i = ni; j = nj; steps++; }
+        if (steps > 1) { point(p, 2.2 + r() * 1.6, [1, .8, .45, .8], ex); if (r() < .4) point(first, 2, [1, .8, .45, .6], ex); if (R > .6 && r() < .10) line(p, V.mul(p, .62), [1, .5, .15, .30], 1, ex, u, u + .5); }
+      }
+    }
+    // A chip marks the middle of each region.
+    const q = Math.max(.82, this.size);
+    this.dirs.forEach((c, k) => {
+      const a = V.norm(V.cross([0, 1, 0], c)), b = V.cross(c, a), at = (x, y) => V.mul(V.norm(V.add(c, V.add(V.mul(a, x * q), V.mul(b, y * q)))), 1.02), ex = [k, 0, 1, .2];
+      [[.055, 2.2, .95], [.085, 1, .6], [.150, 1.4, .8]].forEach(([s, w, al], n) => { const P = [[-s, -s], [s, -s], [s, s], [-s, s]]; for (let i = 0; i < 4; i++) { const p = P[i], o = P[(i + 1) % 4]; if (n === 2) { line(at(...p), at(lerp(p[0], o[0], .38), lerp(p[1], o[1], .38)), [1, .8, .4, al], w, ex); line(at(lerp(o[0], p[0], .38), lerp(o[1], p[1], .38)), at(...o), [1, .8, .4, al], w, ex); } else line(at(...p), at(...o), [1, .8, .4, al], w, ex); } });
+      for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) { line(at(i * .024, s * .085), at(i * .024, s * .125), [1, .7, .3, .6], 1, ex, 0, .1); line(at(s * .085, i * .024), at(s * .125, i * .024), [1, .7, .3, .6], 1, ex, 0, .1); }
+      point(at(0, 0), 5, [1, .9, .6, 1], ex);
+    });
+  }
+  free() { for (const b of [this.L, this.P, this.SL, this.SP]) this.e.free(b); }
+}
+
+// ---------------------------------------------------------------- words and facts
+
+const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) { n.textContent = String(text); n.dir = 'auto'; } return n; };
+
+// His words, one short sentence at a time, each word lighting as he says it. Yours appear as you speak.
+class Caption {
+  constructor(el) {
+    this.el = el; this.you = make('p', 'you'); this.him = make('p', 'him'); this.hint = make('p', 'hint', 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.mark = make('p', 'mark'); this.mark.hidden = true; this.mark.append(make('i'), this.maker = make('span', '', 'From Claude')); el.append(this.mark, this.you, this.him, this.hint); this.key = '';
+  }
+  update(live) {
+    const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking';
+    const you = asking ? live.asked : ''; if (asking && this.you.textContent !== you) this.you.textContent = you;
+    this.el.dataset.mode = live.held ? 'idle' : live.mode;
+    this.mark.hidden = !(live.from && (live.mode !== 'listening' || live.held)); if (live.from && this.maker.textContent !== 'From ' + live.from) this.maker.textContent = 'From ' + live.from;
+    this.hint.classList.toggle('on', live.hint());
+    if (asking) { this.key = ''; return; }
+    const W = live.words; if (!W.length) { this.him.textContent = ''; this.key = ''; return; }
+    const cur = Math.max(0, live.word); let c = live.chunks.length - 1; while (c > 0 && live.chunks[c] > cur) c--;
+    const from = live.chunks[c] || 0, to = live.chunks[c + 1] ?? W.length, key = live.say + ':' + from;
+    if (this.key !== key) { this.key = key; this.him.textContent = ''; this.him.dir = 'auto'; this.spans = W.slice(from, to).map((w, i) => { if (i) this.him.append(' '); const s = make('span', '', w.text); s.removeAttribute('dir'); this.him.append(s); return s; }); }
+    this.spans.forEach((s, i) => s.classList.toggle('on', live.mode !== 'speaking' || i + from <= live.word));
+  }
+}
+
+const clipPath = p => { const parts = String(p).split('/'); return parts.length > 2 ? '…/' + parts.slice(-2).join('/') : String(p); };
+
+// Characters that hide, or turn text around, are written out, so a command reads exactly as it will run.
+const spelled = s => String(s).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, c => `⟨U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
+
+// The side panel. Only facts that arrived in the message; nothing is made up.
+function buildPanel(panel, live, choose) {
+  const box = document.createDocumentFragment();
+  const row = (list, label, value, cls) => { const d = make('div', 'row ' + (cls || '')); d.append(make('dt', '', label), value instanceof Node ? value : make('dd', '', value)); list.append(d); return d; };
+  if (panel.kind === 'session') {
+    const s = panel.session, p = panel.project, list = make('dl');
+    box.append(make('h2', '', s.project), ...(s.title && s.title !== s.project ? [make('p', 'lede', s.title)] : []), make('p', 'state ' + s.state));
+    if (s.state === 'needsYou' && s.waitingFor) row(list, 'Waiting for', s.waitingFor, 'ask');
+    if (s.doing) row(list, 'Last step', s.doing, 'doing');
+    if (p && p.changes && p.changes.length) {
+      const n = p.changes.length, most = innerHeight < 800 ? 3 : 5, dd = make('dd', 'files');
+      for (const f of p.changes.slice(0, most)) { const line = make('div', 'file'); line.append(make('span', 'path', clipPath(f.path))); if (f.isNew) line.append(make('span', 'new', 'new')); line.append(make('ins', '', '+' + f.added), make('del', '', '−' + f.removed)); dd.append(line); }
+      if (n > most) dd.append(make('div', 'rest', `and ${n - most} more`));
+      row(list, n === 1 ? '1 changed file' : `${n} changed files`, dd);
+    }
+    if (p && p.branch) row(list, 'Branch', p.branch, 'branch');
+    box.append(list);
+  } else if (panel.kind === 'approval') {
+    const a = panel.approval, list = make('dl'), word = a.risk && a.risk.level === 'high' ? a.risk.say : null;
+    box.append(make('h2', '', a.project), make('p', 'lede needsYou', 'Needs your approval'));
+    const exact = make('dd'), pre = make('pre', 'exact', spelled(a.exact)); pre.dir = 'ltr'; pre.tabIndex = 0; exact.append(pre, make('p', 'longer', 'There is more. Scroll to read it all before you approve.'));
+    row(list, a.tool === 'Bash' ? 'Exact command' : a.tool === 'Task' ? 'The task' : 'Exact change', exact);
+    if (a.tool === 'Task' && a.folder) row(list, 'Folder', a.folder, 'folder');
+    if (a.note) row(list, 'Mind', a.note, 'ask');
+    if (a.claim) row(list, 'Claude says', '“' + a.claim + '”', 'claim');
+    const acts = make('div', 'acts'), yes = make('button', 'yes', 'Approve'), no = make('button', 'no', 'Refuse'), hint = make('span', 'or', word ? `or press the talk key and say “approve ${word}”` : 'or say “go ahead”');
+    yes.onclick = () => choose(true, a.id); no.onclick = () => choose(false, a.id);
+    acts.append(yes, no, hint); box.append(list, acts);
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------- the scene
+
+class Cortex {
+  constructor(e, root, live, hooks) {
+    Object.assign(this, { e, root, live, hooks });
+    const S = (v, r, d) => new Spring(v, r, d);
+    this.s = { yaw: S(0, 1), pit: S(0, 1), zoom: S(4.75, 1), sx: S(0, .9), sy: S(.17, .9), any: S(0, .5), think: S(0, .5), panel: S(0, .4), open: S(0, 1.15) };
+    this.sp = new Map(); this.lab = new Map(); this.boot = 0; this.wave = -1; this.waveAt = 0; this.at = [0, 0, 1]; this.key = ''; this.mix = 1;
+    this.lm = e.lineMaterial(INNER); this.pm = e.pointMaterial(INNER); this.sl = e.lineMaterial(SHELL); this.spm = e.pointMaterial(SHELL); this.pl = e.lineMaterial(); this.R = e.batch('line');
+    this.art = null; this.old = null;
+    root.textContent = ''; root.className = 'layer mind';
+    const NS = 'http://www.w3.org/2000/svg'; this.svg = document.createElementNS(NS, 'svg'); this.svg.setAttribute('class', 'm-lines'); this.svg.setAttribute('aria-hidden', 'true');
+    this.more = make('p', 'm-more'); this.pan = make('section', 'm-panel'); this.pan.setAttribute('aria-live', 'polite'); const cap = make('div', 'cap'); this.cap = new Caption(cap);
+    this.cap.him.onclick = () => hooks.stop();
+    root.append(this.svg, this.more, this.pan, cap);
+  }
+  // A new number of sessions means new artwork. The old fades out as the new fades in.
+  setCount(n, instant) {
+    if (this.art && this.art.n === n) return false;
+    if (this.old) this.old.free();
+    if (instant && this.art) this.art.free();
+    this.old = instant ? null : this.art; this.art = new CortexArt(this.e, n); this.mix = this.old ? 0 : 1; return true;
+  }
+  wake(calm) { if (!calm) this.boot = .45; this.wave = -1; this.fresh = true; }
+  approved(index) { this.wave = 0; this.waveAt = Math.max(0, index); this.pan.classList.add('decided'); }
+  spring(id) { let x = this.sp.get(id); if (!x) { x = { foc: new Spring(0, .6), hot: new Spring(0, .9) }; this.sp.set(id, x); } return x; }
+  update(dt, calm) {
+    const { e, live, s, art } = this, shown = live.shown(), f = live.focus(), nm = live.named(), panel = live.panel();
+    this.boot += dt; if (this.wave >= 0) { this.wave += dt * 1.7; if (this.wave > 4 || calm) this.wave = -1; }
+    if (this.mix < 1) { this.mix = calm ? 1 : Math.min(1, this.mix + dt / .7); if (this.mix === 1 && this.old) { this.old.free(); this.old = null; } }
+    s.any.to = f >= 0 || nm.length ? 1 : 0; s.think.to = live.mode === 'thinking' ? 1 : 0; s.panel.to = panel ? 1 : 0; s.open.to = f >= 0 ? 1 : 0;
+    shown.forEach((ses, i) => { const x = this.spring(ses.id); x.foc.to = i === f || nm.includes(i) ? 1 : 0; x.hot.to = ses.state === 'needsYou' ? 1 : 0; if (this.fresh || calm) x.hot.snap(x.hot.to); if (calm) x.foc.snap(x.foc.to); x.foc.step(dt); x.hot.step(dt); });
+    // Turn towards whatever he is talking about.
+    const look = f >= 0 ? f : nm.length === 1 ? nm[0] : -1, c = art.dirs[look] || null, part = f >= 0 ? .97 : .38, sway = calm ? 0 : Math.sin(this.boot * .21) * .1;
+    s.yaw.to = (c ? -Math.atan2(c[0], c[2]) * part : 0) + sway * (f >= 0 ? .5 : 1); s.pit.to = c ? Math.asin(c[1]) * part * .85 : 0;
+    s.zoom.to = f >= 0 ? 3.5 : 4.75; s.sx.to = panel ? -.78 * clamp(e.cssW / e.cssH / 1.6, .6, 1.15) * (f >= 0 ? .92 : 1.1) : 0; s.sy.to = panel ? .16 : .17;
+    if (c && f >= 0) { if (s.open.x < .03) this.at = c; const k = calm ? 1 : Math.min(1, dt * 4); this.at = V.norm(V.add(V.mul(this.at, 1 - k), V.mul(c, k))); }
+    for (const k in s) { if (calm || this.fresh && k !== 'open' && k !== 'panel') s[k].snap(s[k].to); else s[k].step(dt); }
+    this.fresh = false;
+    this.vm = M4.mul(M4.persp(38 * DEG, e.cssW / e.cssH, .1, 40), M4.move(s.sx.x, s.sy.x, -s.zoom.x)); e.view = this.vm; this.md = M4.mul(M4.rx(s.pit.x), M4.ry(s.yaw.x));
+    const g = e.project([0, 0, 0]); this.gx = g.x / e.cssW; this.gy = 1 - g.y / e.cssH;
+    this.cap.update(live); this.labels(dt, f, nm, shown, calm); this.side(panel);
+  }
+  // Names around the sphere, kept clear of it, of each other and of the caption.
+  labels(dt, f, nm, shown, calm) {
+    const e = this.e, o = e.project([0, 0, 0]), W = e.cssW, H = e.cssH, R = Math.min(H * .375, W * .27), edge = e.project([1.04, 0, 0]), Rs = Math.abs(edge.x - o.x), top = 44, bottom = H - 200, panel = this.live.panel();
+    const seen = new Set(), counts = {}; shown.forEach(s => counts[s.project] = (counts[s.project] || 0) + 1);
+    const items = shown.map((ses, i) => {
+      seen.add(ses.id); let it = this.lab.get(ses.id);
+      if (!it) { const el = make('div', 'm-l'), b = make('b'), t = make('em'), sp = make('span'); el.append(b, t, sp); const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); this.svg.append(path); this.root.insertBefore(el, this.more); it = { el, b, t, sp, path, x: null, y: 0 }; this.lab.set(ses.id, it); }
+      if (it.b.textContent !== ses.project) { it.b.textContent = ses.project; it.b.dir = 'auto'; }
+      const title = counts[ses.project] > 1 && ses.title !== ses.project ? ses.title : ''; if (it.t.textContent !== title) { it.t.textContent = title; it.t.dir = 'auto'; } it.t.hidden = !title;
+      const word = this.live.lineOf(ses.id); if (it.sp.textContent !== word) it.sp.textContent = word;
+      const cls = 'm-l ' + ses.state; if (it.el.className !== cls) it.el.className = cls;
+      const a = e.project(V.mul(this.art.dirs[i] || [0, 0, 1], 1.03), this.md); let dx = a.x - o.x, dy = a.y - o.y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      const side = Math.abs(dx) < .22 ? 0 : Math.sign(dx);
+      return { it, i, a, dx, dy, side, h: title ? 70 : 50, y: side ? clamp(o.y + dy * R, top, bottom) : clamp(o.y + (dy < .2 ? -R : R), top, bottom) };
+    });
+    for (const [id, it] of this.lab) if (!seen.has(id)) { it.el.remove(); it.path.remove(); this.lab.delete(id); }
+    const rest = this.live.hidden();
+    if (rest) { this.more.textContent = `and ${rest} more`; items.push({ side: 1, h: 30, y: bottom, dx: .8, extra: true }); }
+    this.more.hidden = !rest;
+    for (const side of [-1, 1]) {
+      const col = items.filter(x => x.side === side).sort((p, q) => (p.extra ? 1 : q.extra ? -1 : p.y - q.y));
+      for (let k = 1; k < col.length; k++) col[k].y = Math.max(col[k].y, col[k - 1].y + (col[k - 1].h + col[k].h) / 2 + 8);
+      for (let k = col.length - 1, limit = bottom; k >= 0; k--) { col[k].y = Math.min(col[k].y, limit); if (k) limit = col[k].y - (col[k - 1].h + col[k].h) / 2 - 8; }
+    }
+    for (const m of items) {
+      const half = Math.sqrt(Math.max(0, Rs * Rs - (m.y - o.y) ** 2));
+      let x = m.side ? o.x + m.side * Math.max(Math.abs(m.dx) * R * 1.18, half + 34) : o.x + m.dx * R * 1.18;
+      if (m.side && (m.side > 0 ? W - x : x) - 14 < 180) x = m.side > 0 ? W - 194 : 194;
+      if (m.extra) { this.more.style.transform = `translate(${x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(0,-50%)`; this.more.style.opacity = (panel ? 0 : calm ? 1 : clamp(this.boot * 1.3 - 1)).toFixed(2); continue; }
+      const it = m.it, k = it.x === null || calm ? 1 : Math.min(1, dt * 9); it.x = it.x === null ? x : lerp(it.x, x, k); it.y = k === 1 ? m.y : lerp(it.y, m.y, k);
+      const named = nm.includes(m.i), show = (panel ? 0 : nm.length && !named ? .6 : 1) * (calm ? 1 : clamp(this.boot * 1.3 - 1 - m.i * .06));
+      it.el.style.transform = `translate(${it.x.toFixed(1)}px,${it.y.toFixed(1)}px) translate(${m.side === 0 ? -50 : m.side > 0 ? 0 : -100}%,-50%)`; it.el.style.textAlign = m.side === 0 ? 'center' : m.side > 0 ? 'left' : 'right'; it.el.style.opacity = show.toFixed(2);
+      const ex = it.x - m.side * 10, ey = m.side === 0 ? it.y + (it.y < o.y ? m.h / 2 + 2 : -m.h / 2 - 2) : it.y, a = m.a;
+      it.path.setAttribute('d', `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${(m.side === 0 ? a.x : ex - m.side * 24).toFixed(1)} ${ey.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`); it.path.style.opacity = (show * .55).toFixed(2); it.path.setAttribute('class', shown[m.i].state);
+    }
+  }
+  side(panel) {
+    const key = panel ? JSON.stringify(panel) : '';
+    if (panel && key !== this.key) { this.key = key; this.pan.textContent = ''; this.pan.classList.remove('decided'); this.pan.append(buildPanel(panel, this.live, (yes, id) => this.hooks.choose(yes, id))); this.pan.dataset.kind = panel.kind; const pre = this.pan.querySelector('pre'); if (pre) this.pan.querySelector('.longer').hidden = pre.scrollHeight <= pre.clientHeight + 1; }
+    if (panel && panel.kind === 'session') { const n = this.pan.querySelector('.state'); if (n) { const t = this.live.lineOf(panel.session.id, panel.session); if (n.textContent !== t) n.textContent = t; } }
+    const a = clamp(this.s.panel.x * 1.5 - .4); this.pan.style.opacity = a.toFixed(2); this.pan.style.visibility = a > 0 ? 'visible' : 'hidden'; this.pan.style.pointerEvents = panel && a > .5 ? 'auto' : 'none';
+    if (!panel && a === 0 && this.key) this.clearSide();
+  }
+  clearSide() { this.key = ''; this.pan.textContent = ''; }
+  // The mockup's picture was 52px shorter than the window, under its bar of buttons; 975 gives the same light.
+  fine() { const e = this.e; return lerp(clamp(Math.pow(Math.min(e.cssH / 975, e.cssW / 1470), 1.3), .65, 1), 1, clamp(this.s.panel.x)); }
+  render(calm) {
+    const { e, live, s } = this, t = this.boot, k = clamp(t / 1.6), o = clamp(s.open.x, 0, 1), l = e.level, R = this.R.clear(), shown = live.shown();
+    const ring = (r, tilt, spin, n, a, w, skip) => { const M = M4.rx(tilt), q = i => { const x = i / n * TAU + spin; return M4.apply(M, [r * Math.cos(x), 0, r * Math.sin(x)]); }; for (let i = 0; i < n; i++) { if (i % skip === skip - 1 || i / n > k) continue; const p = q(i), z = q(i + 1), al = a * lerp(.25, 1, smooth(-1.2, 1.2, p[2])); R.line(p, z, [1, .62, .24, al], w); if (i % skip === 0) R.line(p, V.mul(p, 1.035), [1, .72, .34, al], w); if (i % (skip * 2) === 1) R.line(V.mul(p, 1.035), V.mul(z, 1.035), [1, .72, .34, al * 1.2], w * 1.5); } }, spin = calm ? 0 : t;
+    ring(1.26 + l * .05, .42, spin * .05, 96, .32, 1, 12); ring(1.42 + l * .09, -.30, -spin * .035, 72, .22, 1, 9);
+    e.begin(this.vm);
+    const uSt = pad(shown.map(x => STATE_N[x.state] ?? 0), 3), uFoc = pad(shown.map(x => this.spring(x.id).foc.x), 0), uHot = pad(shown.map(x => this.spring(x.id).hot.x), 0);
+    const draw = (art, part) => {
+      const dirs = pad(art.dirs, [0, 0, -9]).flat(), stale = art !== this.art;
+      const common = { uSt, uFoc: stale ? pad([], 0) : uFoc, uHot, uDirs: dirs, uAny: s.any.x, uThink: s.think.x, uWave: this.wave, uWaveAt: this.waveAt, uFocusZ: s.zoom.x - .58 };
+      const inner = { ...common, uModel: M4.mul(this.md, M4.scale(NEURON)), uIn: clamp((t - .5) / 1.6), uHeart: lerp(.5, 1, o), uDof: lerp(3, 8, o), uSize: art.size };
+      const crowd = lerp(art.size, 1, o);   // more knots pack more light into the same sphere
+      e.draw(art.L, this.lm, { ...inner, uGain: this.fine() * lerp(.62, .95, o) * crowd * part }); e.draw(art.P, this.pm, { ...inner, uGain: this.fine() * lerp(.70, .92, o) * crowd * part });
+      const shell = { ...common, uModel: this.md, uAt: this.at, uOpen: o, uBand: live.bands, uIn: clamp(t / 1.5), uDof: 5 * o, uTight: art.tight };
+      e.draw(art.SL, this.sl, { ...shell, uGain: this.fine() * .92 * part }); e.draw(art.SP, this.spm, { ...shell, uGain: this.fine() * .75 * part });
+    };
+    draw(this.art, this.mix); if (this.old) draw(this.old, 1 - this.mix);
+    e.draw(R, this.pl, { uModel: M4.rx(s.pit.x * .4), uGain: 1 - o * .75 });
+    e.end({ bgA: [.017, .008, .007], bgB: [.022, .009, .007], glow: [.110 + l * .11, .034 + l * .034, .013 + l * .009], glowAt: [this.gx || .5, this.gy || .55], glowR: .46, bloom: .58, spread: .95, vig: .57, ca: .006, grain: .02 });
+  }
+}
+
+// The real conversation, in place of the mockup's made-up story.
+// The app calls jarvis.receive(json). The page answers through window.webkit.messageHandlers.jarvis,
+// or collects what it would have sent in jarvis.sent. Everything that arrives is shown as text only.
+'use strict';
+
+const STAY = 8, FADE = .45, FULL_DPR = 2, LOW_DPR = 1.5;
+const WORD = { working: 'Working', needsYou: 'Needs you', finished: 'Finished', quiet: 'Quiet', failed: 'Failed' };
+const RANK = { needsYou: 0, failed: 1, working: 2, finished: 3, quiet: 4 };
+const clock = () => performance.now() / 1000;
+const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+
+// An idea can take minutes to tell. The newest words are the ones to see.
+const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
+
+// Who made the answer, when it wasn't he himself.
+const source = m => m.gemini === true ? 'Gemini' : m.claude === true ? 'Claude' : '';
+
+const live = {
+  mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',
+  list: [], slots: [], answer: null, done: null, about: null, held: false, said: '', saidAt: 0, cues: new Set(), loud: [], start: 0, end: 0, mic: 0, micAt: 0,
+
+  byId(id) { return this.list.find(s => s.id === id); },
+  shown() { return this.slots.map(id => this.byId(id)).filter(Boolean); },
+  hidden() { return Math.max(0, this.list.length - this.slots.length); },
+  panel() {
+    const p = this.answer; if (!p || this.mode === 'listening' && !this.held || this.mode === 'thinking') return null;
+    return p.kind === 'session' && p.session || p.kind === 'approval' && p.approval ? p : null;
+  },
+  // The session the panel is about, wherever it sits.
+  subject() {
+    const p = this.panel(); if (!p) return null;
+    if (p.kind === 'session') return p.session.id;
+    const same = this.list.filter(s => s.project === p.approval.project || s.id === this.about);
+    return (same.find(s => s.id === this.about) || same.find(s => s.state === 'needsYou') || same[0] || {}).id || null;
+  },
+  focus() { const id = this.subject(); return id ? this.slots.indexOf(id) : -1; },
+  // Sessions he has just named, by their place.
+  named() {
+    if (this.mode !== 'speaking' || this.panel()) return [];
+    const said = plain(this.words.slice(0, this.word + 1).map(w => w.text).join(' ')), shown = this.shown();
+    let at = -1, out = [];
+    shown.forEach((s, i) => {
+      const name = plain(s.project); if (name.trim() === '') return;
+      let p = said.lastIndexOf(name);
+      const first = name.trim().split(' ')[0];
+      if (p < 0 && first.length > 3 && shown.every(o => o === s || o.project === s.project || plain(o.project).trim().split(' ')[0] !== first)) p = said.lastIndexOf(' ' + first + ' ');
+      if (p > at) { at = p; out = [i]; } else if (p === at && p >= 0) out.push(i);
+    });
+    if (!out.length && this.about) { const i = this.slots.indexOf(this.about); if (i >= 0) out = [i]; }
+    return out;
+  },
+  stateOf(id) { return (this.byId(id) || {}).state || 'quiet'; },
+  wordOf(id) { return WORD[this.stateOf(id)] || ''; },
+  noteOf(id) { return (this.byId(id) || {}).doing || ''; },
+  sinceOf(id, fact) {
+    const s = this.byId(id) || fact; if (!s || !Number.isFinite(s.since)) return '';
+    const min = Math.max(0, Math.floor((Date.now() - s.since) / 60000));
+    if (s.state === 'quiet') {
+      const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+      if (s.since < midnight && s.since >= midnight - 86400000 && min >= 600) return 'since yesterday';
+    }
+    const t = min < 1 ? '' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : min < 2880 ? '1 day' : `${Math.floor(min / 1440)} days`;
+    if (!t) return 'just now';
+    return s.state === 'finished' || s.state === 'failed' ? t + ' ago' : s.state === 'quiet' ? 'for ' + t : t;
+  },
+  // "Working, 14 min"
+  lineOf(id, fact) {
+    const s = this.byId(id) || fact; if (!s) return '';
+    const word = WORD[s.state] || '', since = this.sinceOf(id, fact);
+    return !since ? word : word + (s.state === 'quiet' ? ' ' : ', ') + since;
+  },
+  has(cue) { return this.cues.has(cue); },
+
+  // Up to eight places. Who needs you comes first; a session keeps its place while it stays.
+  place() {
+    const order = [...this.list].sort((a, b) => (RANK[a.state] ?? 4) - (RANK[b.state] ?? 4) || (this.slots.includes(b.id) - this.slots.includes(a.id)));
+    const chosen = order.slice(0, SLOTS).map(s => s.id), about = this.subject();
+    if (about && this.byId(about) && !chosen.includes(about)) chosen[chosen.length - 1] = about;
+    const next = this.slots.map(id => chosen.includes(id) ? id : null), fresh = this.list.map(s => s.id).filter(id => chosen.includes(id) && !next.includes(id));
+    for (let i = 0; i < next.length && fresh.length; i++) if (next[i] === null) next[i] = fresh.shift();
+    this.slots = [...next, ...fresh].filter(id => id !== null);
+  },
+
+  // He is waiting for the owner to finish, and says how.
+  hint() { return this.mode === 'listening' && !this.held && this.asked !== '' && clock() - this.saidAt > 4; },
+  waits() { return !!(this.answer && this.answer.kind === 'approval' && this.done !== (this.answer.approval && this.answer.approval.id)); },
+  clear() { this.held = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
+
+  speak(m) {
+    const text = String(m.text || '');
+    let words = Array.isArray(m.words) ? m.words.filter(w => w && typeof w.text === 'string') : [];
+    if (!words.length && text.trim()) { let t = .1; words = text.trim().split(/\s+/).map(x => { const s = t; t += (x.length + 1) * .06; return { text: x, start: s, end: t }; }); }
+    this.words = words; this.word = -1; this.say++; this.from = source(m); this.asked = '';
+    this.about = typeof m.about === 'string' ? m.about : null; this.answer = m.panel && m.panel.kind !== 'none' ? m.panel : null;
+    this.loud = Array.isArray(m.loudness) ? m.loudness : [];
+    this.start = clock(); this.end = Math.max(words.length ? words[words.length - 1].end : 0, this.loud.length / 60);
+    // Break what he says into short lines: at sentence ends, and at a comma when a sentence runs long.
+    this.chunks = [0]; let len = 0;
+    words.forEach((w, i) => { len += w.text.length + 1; if (i + 1 < words.length && (/[.?!]$/.test(w.text) || len > 70 && /[,;:]$/.test(w.text) || len > 105)) { this.chunks.push(i + 1); len = 0; } });
+    this.done = null; this.held = false; this.mode = 'speaking';
+  },
+
+  tick(dt) {
+    const now = clock(); let lv = 0;
+    if (this.mode === 'speaking') {
+      const t = now - this.start;
+      while (this.word + 1 < this.words.length && this.words[this.word + 1].start <= t) this.word++;
+      lv = clamp(this.loud[Math.floor(t * 60)] || 0);
+      if (t > this.end + .25) { this.mode = 'idle'; this.word = this.words.length - 1; jarvis.linger(); }
+    } else if (this.mode === 'listening') lv = now - this.micAt < .3 ? this.mic : 0;
+    this.level += (lv - this.level) * (1 - Math.exp(-dt * (lv > this.level ? 38 : 13)));
+    const moving = this.mode === 'speaking' || this.mode === 'listening';
+    for (let i = 0; i < 24; i++) this.bands[i] = moving ? lerp(this.bands[i], clamp(lv * (1.15 - i / 30) * (0.62 + 0.5 * Math.sin(now * (7 + i * 1.7) + i * 2.1))), 0.35) : this.bands[i] * Math.pow(0.02, dt);
+  },
+};
+
+const jarvis = window.jarvis = {
+  sent: [], visible: false, running: false, frames: 0, hideAt: 0, goneAt: 0, last: 0, scene: null, e: null,
+  calmQuery: matchMedia('(prefers-reduced-motion: reduce)'),
+  dpr: FULL_DPR, slow: [], warm: 0, retryAt: 0, backoff: 20, shapes: '[]',
+
+  post(m) {
+    const text = JSON.stringify(m), h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.jarvis;
+    if (h) h.postMessage(text); else this.sent.push(text);
+  },
+
+  receive(json) {
+    let m; try { m = typeof json === 'string' ? JSON.parse(json) : json; } catch (_) { return; }
+    if (!m || typeof m !== 'object') return;
+    switch (m.type) {
+      case 'sessions':
+        live.list = (Array.isArray(m.list) ? m.list : []).filter(s => s && typeof s.id === 'string').map(s => ({ ...s, project: String(s.project ?? ''), title: String(s.title ?? '') }));
+        break;
+      case 'listening':
+        // What he just said and showed stays until the owner says something new.
+        live.held = (live.mode === 'speaking' || live.mode === 'idle') && live.words.length > 0 && this.visible;
+        live.mode = 'listening'; live.asked = ''; live.said = ''; live.mic = 0;
+        if (live.held) live.word = live.words.length - 1; else live.clear(); this.wake(); break;
+      case 'level': if (live.mode !== 'listening') return; live.mic = clamp(Number(m.value) || 0); live.micAt = clock(); return;
+      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); if (live.held && !live.waits()) live.clear(); if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
+      case 'thinking': live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
+      case 'speaking': live.cues.clear(); live.speak(m); if (this.scene && this.scene.pan.classList.contains('decided')) this.scene.key = null; this.wake(); break;
+      case 'news':
+        if (live.mode !== 'idle') return;
+        live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
+      case 'idle': if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
+      default: return;
+    }
+    live.place();
+    if (this.scene && this.visible) this.recount();
+  },
+
+  // An approval stays until it is decided.
+  linger() { this.hideAt = live.waits() ? Infinity : clock() + STAY; },
+
+  recount() { if (this.scene.setCount(live.slots.length)) this.settle(1); },
+  // Frame times right after a change say nothing about how fast this Mac is.
+  settle(s) { this.warm = clock() + s; this.slow.length = 0; },
+
+  wake() {
+    this.hideAt = 0; if (!this.scene) return;
+    if (!this.visible) {
+      const fromNothing = !this.running;
+      this.visible = true; this.goneAt = 0; document.body.classList.add('shown');
+      if (fromNothing) { this.dpr = FULL_DPR; this.backoff = 20; this.retryAt = 0; this.scene.wake(this.calm()); this.e.level = live.level = 0; }
+      this.size(); live.place(); this.scene.setCount(live.slots.length, fromNothing); this.settle(1.5);
+    }
+    if (!this.running) { this.running = true; this.last = 0; requestAnimationFrame(t => this.loop(t)); }
+  },
+  hide() {
+    if (!this.visible) return;
+    this.visible = false; this.hideAt = 0; this.goneAt = clock() + (this.calm() ? .05 : FADE); document.body.classList.remove('shown'); this.shape([]);
+  },
+  // Nothing on screen and nothing running until he is called again.
+  sleep() {
+    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.from = ''; live.about = null;
+    this.scene.clearSide(); this.scene.pan.style.visibility = 'hidden'; this.scene.s.panel.snap(0); this.scene.s.open.snap(0);
+  },
+
+  calm() { return this.calmQuery.matches; },
+  size() { const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr)); },
+
+  // Drop the sharpness only after a long slow stretch, and try the full sharpness again later.
+  sharpness(gap) {
+    const now = clock(); if (now < this.warm || gap > .25) return;
+    this.slow.push(gap > .022 ? 1 : 0); if (this.slow.length > 120) this.slow.shift();
+    const full = Math.min(devicePixelRatio || 1, FULL_DPR);
+    if (this.dpr > LOW_DPR && full > LOW_DPR && this.slow.length === 120 && this.slow.reduce((a, b) => a + b, 0) > 48) { this.dpr = LOW_DPR; this.retryAt = now + this.backoff; this.backoff = Math.min(300, this.backoff * 2); this.size(); this.settle(1); }
+    else if (this.dpr < FULL_DPR && now > this.retryAt) { this.dpr = FULL_DPR; this.size(); this.settle(1); }
+  },
+
+  loop(t) {
+    if (!this.running) return;
+    const gap = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t;
+    const now = clock(), dt = clamp(gap, .001, .05), calm = this.calm();
+    if (this.hideAt && now >= this.hideAt) this.hide();
+    if (!this.visible && now >= this.goneAt) return this.sleep();
+    requestAnimationFrame(q => this.loop(q));
+    this.size(); live.tick(dt);
+    this.e.time = calm ? 20 : (this.e.time || 0) + dt; this.e.level = calm ? 0 : live.level; if (calm) live.bands.fill(0);
+    if (this.visible) this.recount();
+    this.scene.update(dt, calm); this.scene.render(calm); this.frames++;
+    if (this.visible) { this.sharpness(gap); this.catchers(); }
+  },
+
+  // The parts of the window that should catch clicks, as [x, y, width, height] from the top left.
+  catchers() {
+    const rects = [], add = el => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) rects.push([Math.floor(r.x), Math.floor(r.y), Math.ceil(r.width), Math.ceil(r.height)]); };
+    const p = live.panel(), pan = this.scene.pan;
+    if (p && p.kind === 'approval' && pan.style.pointerEvents === 'auto') add(pan);
+    if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
+    this.shape(rects);
+  },
+  shape(rects) { const s = JSON.stringify(rects); if (s !== this.shapes) { this.shapes = s; this.post({ type: 'shape', rects }); } },
+
+  choose(approve, id) {
+    const pan = this.scene.pan; if (pan.classList.contains('decided')) return;
+    this.post({ type: 'click', approve, id });
+    live.done = id;
+    if (live.mode === 'idle') this.linger();
+    for (const b of pan.querySelectorAll('button')) b.disabled = true;
+    const hint = pan.querySelector('.or'); if (hint) hint.textContent = approve ? 'You approved this.' : 'You refused this.';
+    if (approve) { live.cues.add('approve'); this.scene.approved(live.focus()); } else pan.classList.add('decided');
+  },
+  stop() { this.post({ type: 'stop' }); },
+
+  // For the checks only: what the page is doing. It draws nothing.
+  stats() { return { frames: this.frames, visible: this.visible, running: this.running, dpr: this.e && this.e.dpr, mode: live.mode, word: live.word, places: live.slots.slice(), count: this.scene && this.scene.art && this.scene.art.n, error: this.error || null }; },
+
+  boot() {
+    const canvas = document.getElementById('gl'), start = () => {
+      try {
+        this.e = new Engine(canvas);
+        this.scene = new Cortex(this.e, document.getElementById('words'), live, { choose: (a, id) => this.choose(a, id), stop: () => this.stop() });
+        this.size(); this.scene.setCount(live.slots.length, true); this.e.wipe();
+      } catch (err) { this.error = String(err && err.message || err); console.error(this.error); }
+    };
+    canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); this.running = false; this.visible = false; document.body.classList.remove('shown'); this.shape([]); });
+    canvas.addEventListener('webglcontextrestored', () => { start(); if (live.mode !== 'idle') this.wake(); });
+    addEventListener('resize', () => { if (this.visible) { this.size(); this.settle(1); } });
+    addEventListener('keydown', ev => { if (ev.key === 'Escape' && this.visible) { this.stop(); this.hide(); } });
+    start();
+  },
+};
+
+jarvis.boot();
+</script>
+</body>
+</html>

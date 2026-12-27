@@ -1,0 +1,951 @@
+{
+ "note": "Voice files tested on 25 December 2026. \"download\": fetch url, must match bytes and sha256. \"converted\": fetch url (must match urlBytes and urlSha256), take rows \"1\" to \"510\" as little-endian 32-bit floats; the result must match bytes and sha256. \"index\": copy from index-files/. \"made on this Mac\": built from the others at first start; small header files differ every time, so record their fingerprints after the first start.",
+ "files": [
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base-index-v3.json",
+   "bytes": 4139,
+   "sha256": "193609db5eeec4895f6f223139500d7c3c9d5bad6d3a58280ce34385cffe19a3",
+   "from": "index"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "14a61873d8759a38b79c93f9021ae865f408f56301209a0168dbfc2283265ccd",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlmodelc/coremldata.bin",
+   "bytes": 433,
+   "sha256": "fc8b8ba22e633d115b667300c26f7923e73e0f890bd8282258744b3227222dfe",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlmodelc/model.mil",
+   "bytes": 101485,
+   "sha256": "2038154d06a20e399a8ae35ec5c9242702cb23db8dd24dde7679cd53708e4eae",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlmodelc/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 92156,
+   "sha256": "1efeed89cf916ee5fd38a7b4aef8d79a6444eef6b5521514c5ab34e7164f36a2",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroAlbert.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroAlbert.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroAlbert.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "10df12c725ef649894bb0b6e2094348fc5571c846322889cffc59f2e255241e7",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroAlbert.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "53af6bf61482f6002bdb6e3a62f30774cde6e96411aebd888222a34b369f3d04",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlmodelc/coremldata.bin",
+   "bytes": 440,
+   "sha256": "e51fc7fd1a234a89cf83f1450af3792cf023ac0747708104f456dec9e4e5d21a",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlmodelc/model.mil",
+   "bytes": 93152,
+   "sha256": "60233949d896f15ef38aea19afda558935d7569fa77a3ca4babddd3ffe845a36",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlmodelc/weights/weight.bin",
+   "bytes": 4580160,
+   "sha256": "1102fc2d31dfcfe3de3978a4c78b65202ff8b0a4d55a9304213bd4e8bda66bc2",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 76250,
+   "sha256": "894168c950938e0b776f010b4278b1aae65aa1ce3dd8bdfa4c4170ca80362d0d",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroNoise_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 4580160,
+   "sha256": "1102fc2d31dfcfe3de3978a4c78b65202ff8b0a4d55a9304213bd4e8bda66bc2",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroNoise_v2.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroNoise_v2.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "143586c48da49b399761e0b40371dba6191d6060a9a238cbbcec7ed81cc35d73",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroNoise_v2.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "6640044c875505382edbc361cdd56f3f1c30f082953e0f9473a31ae3f71e6c43",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlmodelc/coremldata.bin",
+   "bytes": 556,
+   "sha256": "658e5f793bcbd944c3be5bf2ff3d548a999edbc98a3ce010759493dd983c91f9",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlmodelc/model.mil",
+   "bytes": 60047,
+   "sha256": "450b73a3b179e1702e7b2210bad008eac20d58b2d6076e3c2de76290a66e5fef",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlmodelc/weights/weight.bin",
+   "bytes": 13806464,
+   "sha256": "e4f300a23cc2e05d38680d9fc94681cc722d445076d1d248f83255122ba091c8",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 49183,
+   "sha256": "5b1ec258a17ca6419da5c90c66e147a7c3699ea3ed620c4b0db715f6b3f5aa26",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroPostAlbert.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 13806464,
+   "sha256": "e4f300a23cc2e05d38680d9fc94681cc722d445076d1d248f83255122ba091c8",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroPostAlbert.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroPostAlbert.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "2d0fd3c94d21d690dbad0e96a395cd02dc8dbb4e04f4f814963173973d48ef25",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroPostAlbert.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroProsody_v2.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "804d7d2e9a8fed345cedb57da61bd27fdd95db22a070cfa7d42ccd4f8e80a443",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroProsody_v2.mlmodelc/analytics/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroProsody_v2.mlmodelc/coremldata.bin",
+   "bytes": 421,
+   "sha256": "db8776a4896f690fd254cdb68a4551c168411c9b3fb98219630215bc3c357986",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroProsody_v2.mlmodelc/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroProsody_v2.mlmodelc/model.mil",
+   "bytes": 73353,
+   "sha256": "e6acad9f44d70b1dba0aea6a5d25ee4edf68fe8f2933399ee81f70ace61cbc8b",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroProsody_v2.mlmodelc/model.mil",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroProsody_v2.mlmodelc/weights/weight.bin",
+   "bytes": 8513664,
+   "sha256": "70eea4cd2523992fa1fea840e31ab6f4fdd69c1598e220985a2ae6ea5da1e944",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroProsody_v2.mlmodelc/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroTail_v2.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "a06e4b91c2b8a8be3ff701558a5f1f6484921f948202663fe6df78f248d42222",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroTail_v2.mlmodelc/analytics/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroTail_v2.mlmodelc/coremldata.bin",
+   "bytes": 392,
+   "sha256": "527271f6df56cc308a5f89374c92108aef7b837ab15f0ba4900d555588dbd905",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroTail_v2.mlmodelc/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroTail_v2.mlmodelc/metadata.json",
+   "bytes": 1872,
+   "sha256": "7708ecc145eecf8e3ef5ef8979ea7a4f77d04c8da787454c6d9190e5300fc50b",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroTail_v2.mlmodelc/metadata.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroTail_v2.mlmodelc/model.mil",
+   "bytes": 7014,
+   "sha256": "b0b8fd573bac76ba7eb85730eeb25538fc7f1c666ecbf939fd4b3a4ad4495ad7",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroTail_v2.mlmodelc/model.mil",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroTail_v2.mlmodelc/weights/weight.bin",
+   "bytes": 81088,
+   "sha256": "8ede31ec20df7d86a124287ac12d13507651e2a693e9d4f35f0e7f92cba422c7",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroTail_v2.mlmodelc/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "1cc4f1e6436597c6d458a845570d9d0ace458813ff90f225d08e0e713496b463",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlmodelc/coremldata.bin",
+   "bytes": 626,
+   "sha256": "8d1e26c205a00d9d43b82f987ecaf66e0731746b92067a95d8c5441ee86f2651",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlmodelc/model.mil",
+   "bytes": 308998,
+   "sha256": "9ae565afe571ba9cf98be017771ad4518e1aff8048551363bd196af3091ea2ee",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlmodelc/weights/weight.bin",
+   "bytes": 48889920,
+   "sha256": "6d1f96eb50218ab687b12d6d862d2ae854c12b7165c3cd9b6b5cef261ef02ff1",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 255741,
+   "sha256": "18481f9531abd0d01cf6fe6b8837b98263e8a63d87db56324d49ed57cc5c75fa",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroVocoder.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 48889920,
+   "sha256": "6d1f96eb50218ab687b12d6d862d2ae854c12b7165c3cd9b6b5cef261ef02ff1",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroVocoder.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "83fc9c3c356e0c4022f9547519a2e0919d0e0e40727a0829d60bb69212e28855",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/006395f65025af251858b1ab0a7178a6a1e73f9f/ANE/KokoroVocoder.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "adef3747bd00e98eb1835a6d4f5d3255f0e7b8a4fb2c9978fd25f23f164f489b",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/ANE/KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder_v2.mlmodelc/coremldata.bin",
+   "bytes": 628,
+   "sha256": "25bfff2648761222286f9030cd961a617ab877e5e46d7d609645db2496c5e447",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/ANE/KokoroVocoder_v2.mlmodelc/coremldata.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder_v2.mlmodelc/metadata.json",
+   "bytes": 4416,
+   "sha256": "2e7a96ceb2ed6c639117972069a6cca3bc09580de6dfad23e001cc03f2a63913",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/ANE/KokoroVocoder_v2.mlmodelc/metadata.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder_v2.mlmodelc/model.mil",
+   "bytes": 277524,
+   "sha256": "3553255bc5a7a5236518f1a59d5725e4c79a0189b6121af3e39716febbcc4444",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/ANE/KokoroVocoder_v2.mlmodelc/model.mil",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/base/KokoroVocoder_v2.mlmodelc/weights/weight.bin",
+   "bytes": 49084224,
+   "sha256": "0a923a2f471764073d584ac9eea41b74f6e92ad39a746b3222121a2aed0eb3aa",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/ANE/KokoroVocoder_v2.mlmodelc/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "55962ffd69454b2bc30648205e4ce3df8e2a6072881a51ecde2136132075ab03",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlmodelc/coremldata.bin",
+   "bytes": 472,
+   "sha256": "4fbc5bbafc2329a00b83a5ddc400b9118c99c22849897a1960352d68e5a1d381",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "590b1e1c792508e727d1e97a20bf5b06deb2281975b756f5aa06fe35e5f9a69e",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "0b758dd755a4fab0c1f4a0a16f302d59e8bb38b2200a8bd29f21acfa61e6547c",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87461,
+   "sha256": "41e2d90554b89e9d9f5c9f278803ae5cfbd8398a42c2b1c4be0bd98f755ee6c8",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_100.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "0b758dd755a4fab0c1f4a0a16f302d59e8bb38b2200a8bd29f21acfa61e6547c",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_100.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_100.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "45034398ef6aadd3af081e2114a90e7ac01ce6ee5260692ec85dbda7fe7465d5",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_100.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "7f88d44eb2522d1406cfc78b5ca8cc5a880607c43f1d4e9e96272e76141aaa20",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlmodelc/coremldata.bin",
+   "bytes": 472,
+   "sha256": "82107784030c47af749dad952d1454eb5c10c6a416b09254652ba8c564d81df3",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "86cb7d9d572b14935f6c0387e35d653991db6609f66d7e29b0a9fb5db1f32c37",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "7f4ba8ddae5d4b6e73bdd19f2d79489963ab41fc1a57d1606001f3cfe5fe82dc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87461,
+   "sha256": "cd1fc5ed538f7fb6f57e38dc30c71cbe498344fde764720ec41d8d9b868887ba",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_120.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "7f4ba8ddae5d4b6e73bdd19f2d79489963ab41fc1a57d1606001f3cfe5fe82dc",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_120.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_120.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "72d8e9e63859d9df75d74692dd280ffb9f5a106d12f5d25980ab85ecb7a8aefa",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_120.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "35de1c21b047fa30348f2cd34bf3146f0b7642d936163d394eae8795de03c3e1",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlmodelc/coremldata.bin",
+   "bytes": 474,
+   "sha256": "2312f08164adcd1db5286fb511e8075e831262411c0156669a5dbfb2b8a7f47a",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "50565a7846e4a08d7033c355cf2465c22d50b17f888b7c33bc4ce0fb4b0ac615",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "b6fc4a5e50a46c7f14606c0e7d94ded1affce76887f1c93fa44a1eac1eb09fc6",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87594,
+   "sha256": "063ebadde6b40a05ffc5faef75d69119c3a7e3e45773e05d45ac36b410077c9a",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_140.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "b6fc4a5e50a46c7f14606c0e7d94ded1affce76887f1c93fa44a1eac1eb09fc6",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_140.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_140.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "044a45a90ef2a508a79594c11836959f6cc442fe5b75cfa83531593d0bfae1fd",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_140.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "179b7238c26c8edd3d9704c2279fce527b39dd63db7c1fe62bfa586114361e06",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlmodelc/coremldata.bin",
+   "bytes": 474,
+   "sha256": "e4654d372173b4d471eebc903b7ca104222b246c063f0d3cc38cad6076cc6b20",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "8892a5a96082949832fcced4076816057fb32a75971d9938fcf14d804f207738",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "52149a34cb5952ce37f8aacf0502aa0f64fc4f92b1f7c96c7296887d3209c00a",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87594,
+   "sha256": "e45dee9912b7be925af4ebec56ebf0a9d817b9a2567d3045e7e1caebced4a992",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_160.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "52149a34cb5952ce37f8aacf0502aa0f64fc4f92b1f7c96c7296887d3209c00a",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_160.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_160.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "4cae972e9bad11cbc22eb718f56749ccb59b31d53bb3ef62cf2fa6c9a6d2afa6",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_160.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "e6b25d3fe05ba7bcaa39086c2262d505cf021ffe00ecec0948270f6fd8b912f1",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlmodelc/coremldata.bin",
+   "bytes": 474,
+   "sha256": "9110ef659ced4621003a7a0b0b474e7e6ff28d21031f6e933820d3dab2d0c459",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "e618f2b378b1fbdbf6b02160622c059d2e46fd6bc005bb3a0500e76702028a4e",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "707e95412b95e00a947b32a7feb3c76c68b90a6ac862b2f1f0003b6ab6b1e504",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87594,
+   "sha256": "f9f1f91ae1c14e32e4a8e6efb187ed0a620b99daa2c8b80018ce3e8a6600a3da",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_180.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "707e95412b95e00a947b32a7feb3c76c68b90a6ac862b2f1f0003b6ab6b1e504",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_180.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_180.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "05d9303de81c0d68272b025e21aca8ba6027bfc31631af6a6d47977329c4b88b",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_180.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "06bfce77e973cdb8199e22feebcedcaba89eb3a7344f82752073dd91a1930ee5",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlmodelc/coremldata.bin",
+   "bytes": 474,
+   "sha256": "cd0ad11c5fcedebd96b153f57b0ccc39953810509f54d7561283a99102dc559c",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "9a1d628c42fc7986f5bd87159269500d89e7921c0507460540db5f09b74c4cb3",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "0b758dd755a4fab0c1f4a0a16f302d59e8bb38b2200a8bd29f21acfa61e6547c",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87594,
+   "sha256": "1f85ffa9dce80aee4a24392b41aa41d765e39dd55748b1e0b69df6c1b9d0fa60",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_200.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "0b758dd755a4fab0c1f4a0a16f302d59e8bb38b2200a8bd29f21acfa61e6547c",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_200.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_200.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "97d52d353b1229c955316a14e056688b1d742b27fe5736d3ff4e1fbe2189539a",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_200.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "d4a7a6b6de2d1894fa479d16347fe3c38f342070c0c6de5326c1f6b115b51c86",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlmodelc/coremldata.bin",
+   "bytes": 474,
+   "sha256": "66afe6750673d861c6aa4ab44e94be61704518e3f836e1ba159b7d1ee53768b5",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlmodelc/model.mil",
+   "bytes": 101908,
+   "sha256": "8f0a56d710a6d67689313fe6583cc6f7ad5d6e63a63681c272157aa9e16afd83",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlmodelc/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "707e95412b95e00a947b32a7feb3c76c68b90a6ac862b2f1f0003b6ab6b1e504",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 87594,
+   "sha256": "7078a0fe9a2148883364f47009dee63c773a934099c6451859f76a845cd0ab33",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_240.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 33642176,
+   "sha256": "707e95412b95e00a947b32a7feb3c76c68b90a6ac862b2f1f0003b6ab6b1e504",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_240.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/decoder/KokoroDecoderPre_240.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "1042fd25d08995fcecc28a74feb70852669f2a5edc2cbaecb07d2297218850ad",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/decoder/KokoroDecoderPre_240.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "35a6447b7e735f0d704e91b9321b04d3b8b13b1017b3045ce24dc2d099c33a01",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlmodelc/coremldata.bin",
+   "bytes": 186,
+   "sha256": "a49604ff1c1d9c8169f86a42b9a0812797f43c811ec91fb540b1926b45b31d23",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlmodelc/model.mil",
+   "bytes": 99942,
+   "sha256": "152d3a144eaee1ba695991c3792eb4f501dfc82ff81ea9fa8f38c67ca5c454de",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlmodelc/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 91074,
+   "sha256": "f9c9e5941e8c23cb69a3ec670470ac3bbeb63c5876999ac2a59d4518aaf908df",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_128.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_128.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_128.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "d3fcf7d1450866fd5bd5ce99df6f8a0358619f05896b10ddcbeee31e68d3810e",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_128.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "6a43d81626e812ea51ac6b8caa7a80359cccaf06720f66356e89949f2c158a8f",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlmodelc/coremldata.bin",
+   "bytes": 183,
+   "sha256": "c13c1ea9aab7c553427df7550d26435b5271a51224748e84611ed26da934444f",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlmodelc/model.mil",
+   "bytes": 99175,
+   "sha256": "d769b1a9112d5f0abc8cbc577deae68fba3e6e59860b3964d216dff070687751",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlmodelc/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 90614,
+   "sha256": "445dc9bcfa196da380a3b47bf602307cbec01a529b407df4ba31c34ba9980b86",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_32.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_32.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_32.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "7275b5a061ed9a95dfa8b182a553e0e97c64d619000899f14a8d922d75d0b9e8",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_32.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "ad1d84971f45bf56fbc87cb6bdc9c7b1c1ad860fd751057b45c643ede008d2cc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlmodelc/coremldata.bin",
+   "bytes": 183,
+   "sha256": "8f5be20a6d5bbee10951712e5adfbc6fdc06a1d66c08eae1dbc40817b3f7cbd6",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlmodelc/model.mil",
+   "bytes": 99303,
+   "sha256": "05009c0f9890c12ba78fd0a2cd1ee2ab6425f6bf755ec2f6f9f68760a0811e2b",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlmodelc/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 90646,
+   "sha256": "8dacdea951068efa8dd1370b4d8b7156fcdcef6c34f0f8d15e4d35070db8e645",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_64.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 5718848,
+   "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_64.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroAlbert_64.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "3a99d60a9b318f65caa4918799e69fe7a1548f15dbf38d0cdc3c95afa6f66561",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroAlbert_64.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "8b2f16e5400347f1dcba9468d0e76cc782e9ef56723ecbe7d05247e0623eb479",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlmodelc/coremldata.bin",
+   "bytes": 752,
+   "sha256": "19bc158757f481781d59ecf1d45b727c3ec7de34c88ca7d4b04461e1fa53f902",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlmodelc/model.mil",
+   "bytes": 470090,
+   "sha256": "3c9d77d6d5e23e080e36dbfaea49e123f0677a5dc910bb1c0384c199e6401894",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlmodelc/weights/weight.bin",
+   "bytes": 39353848,
+   "sha256": "e4ada8b28c56a4acda6a88e7c6d076aa65a39051841597bc0c4c07a60afe5ac2",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "bytes": 357002,
+   "sha256": "e2fadc3aba5d8ff69b2473fcd69e9a4d988d4d6c7ca8c383e5902d2b68338cab",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroSourceGenerator.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "bytes": 39353848,
+   "sha256": "e4ada8b28c56a4acda6a88e7c6d076aa65a39051841597bc0c4c07a60afe5ac2",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroSourceGenerator.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/KokoroSourceGenerator.mlpackage/Manifest.json",
+   "bytes": 617,
+   "sha256": "c33fd43b96f425410f39d1b5b2fb805ddba985b543f04b6fa6b516bc96caeddb",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/KokoroSourceGenerator.mlpackage/Manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/fast/native-source.json",
+   "bytes": 8340,
+   "sha256": "8c673a8a177056db2a91f214b40ab9033f7a3221bd1be5ef4282c6403cff0de3",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/fast/native-source.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/manifest.json",
+   "bytes": 28532,
+   "sha256": "8c832ff9daa04c638ec32e39a3edf795612a63e13ff102181e69a918a2551367",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/8707eee7982d47e7d8010b20af482dff78ef3ca4/ANE-v3/manifest.json",
+   "from": "download"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/vocab.json",
+   "bytes": 1416,
+   "sha256": "8d65b0188b77eafc60751dac42bbac7ab5f5685074af44db91d1877b42dc1d7c",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE-ja/vocab.json"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/vocoder-v2-index-v3.json",
+   "bytes": 923,
+   "sha256": "af4ea3bb3b43c6083408f89d43aff12976ee3de69ab0db29dbfaa39c584cfca2",
+   "from": "index"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/voices/af_heart.bin",
+   "bytes": 522240,
+   "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/af_heart.bin"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/voices/bm_daniel.bin",
+   "bytes": 522240,
+   "sha256": "6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8",
+   "from": "converted",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_daniel.json",
+   "urlBytes": 2672663,
+   "urlSha256": "1b47d51a08f11b0726dcefbc59668bd40b9f7ef5bce047d4a783eaae42de780b"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/voices/bm_fable.bin",
+   "bytes": 522240,
+   "sha256": "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1",
+   "from": "converted",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_fable.json",
+   "urlBytes": 2656216,
+   "urlSha256": "757ddc02be15dc73f939a4c4f7d2642d3bd99d925c9360eac8533c356cf9f5bc"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/voices/bm_george.bin",
+   "bytes": 522240,
+   "sha256": "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc",
+   "from": "converted",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_george.json",
+   "urlBytes": 2669308,
+   "urlSha256": "842150816a3503bdb97f9e0e96dd6dbbafc27eec5bb78957da48875cde398f10"
+  },
+  {
+   "path": "kokoro-82m-coreml/ANE-v3/8707eee7982d47e7d8010b20af482dff78ef3ca4/en/voices/bm_lewis.bin",
+   "bytes": 522240,
+   "sha256": "b8f671cef828c30e66fdf0b0756a76bba58f6bb3398cbbf27058642acbcedb97",
+   "from": "converted",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_lewis.json",
+   "urlBytes": 2668483,
+   "urlSha256": "94da3e86a7902696171195732c623f26f368086e3715a5fe6352ef3c557dfc84"
+  },
+  {
+   "path": "kokoro/G2PDecoder.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "dbf1767747fdc188222d467a45b04608b396c76c71db3abb18a5fb3680ef9827",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+   "path": "kokoro/G2PDecoder.mlmodelc/coremldata.bin",
+   "bytes": 545,
+   "sha256": "607e960f19b4d9a30317a5a11869fcce84b300a909fcab2cc756c0d98e2dacd9",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/coremldata.bin"
+  },
+  {
+   "path": "kokoro/G2PDecoder.mlmodelc/metadata.json",
+   "bytes": 3064,
+   "sha256": "e54e98484fd60d26f22fd3c4e7fe87b0d92a5d2de1f958cc3c4bb36d4ae06a44",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/metadata.json"
+  },
+  {
+   "path": "kokoro/G2PDecoder.mlmodelc/model.mil",
+   "bytes": 19737,
+   "sha256": "fe647c598e0d9454d360b8ee49a59ae57ca147fc5330863ba84ccb90dce482ad",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/model.mil"
+  },
+  {
+   "path": "kokoro/G2PDecoder.mlmodelc/weights/weight.bin",
+   "bytes": 828030,
+   "sha256": "cbaeb4e743359f607ab161af0c6d8a817462fdaec622ee788ef8ef952c5f8214",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/weights/weight.bin"
+  },
+  {
+   "path": "kokoro/G2PEncoder.mlmodelc/analytics/coremldata.bin",
+   "bytes": 243,
+   "sha256": "cf7fbd7e7a65529b2d2bf3941e458a0ab6dff7a298bf48e205a1727c81c26a99",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/analytics/coremldata.bin"
+  },
+  {
+   "path": "kokoro/G2PEncoder.mlmodelc/coremldata.bin",
+   "bytes": 398,
+   "sha256": "0f14d46ca9fd06c68b4717294575b2b99449e67d40b7a2c56f926bf05cd90b11",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/coremldata.bin"
+  },
+  {
+   "path": "kokoro/G2PEncoder.mlmodelc/metadata.json",
+   "bytes": 2034,
+   "sha256": "c8e0cfd7f494ac1b3662ff8f1914b2b45f79ffb2791724cdc0576981996732e1",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/metadata.json"
+  },
+  {
+   "path": "kokoro/G2PEncoder.mlmodelc/model.mil",
+   "bytes": 20392,
+   "sha256": "8c617e569f37286b056dad800d862dc145be9a95fa9ed43857bb646ba199d7da",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/model.mil"
+  },
+  {
+   "path": "kokoro/G2PEncoder.mlmodelc/weights/weight.bin",
+   "bytes": 694592,
+   "sha256": "6926bcd2827d21fec82839487b987e06f85fd8a6a5bb896bc4f6062461d014ec",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/weights/weight.bin"
+  },
+  {
+   "path": "kokoro/g2p_vocab.json",
+   "bytes": 1665,
+   "sha256": "295ed64b86c2820cd665b0602ae50c6947c0e82ac643082873e0be87dca282ce",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/g2p_vocab.json"
+  },
+  {
+   "path": "kokoro/gb_lexicon_cache.json",
+   "bytes": 11172624,
+   "sha256": "022bd262f04a7848fcba4b191e9bb9af366cb30ac3af5d565e8260dab2330cb6",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/gb_lexicon_cache.json"
+  },
+  {
+   "path": "kokoro/us_lexicon_cache.derived-6b36ba313202227d-5dec3abd57d6a2f2.bin",
+   "bytes": 4139554,
+   "sha256": "110c2fe462c58cc6261e30c5b2c54d57defd4e975cf23d0ad983d6d4f1f23040",
+   "from": "made on this Mac"
+  },
+  {
+   "path": "kokoro/us_lexicon_cache.json",
+   "bytes": 10444631,
+   "sha256": "6b36ba313202227d6914ad32cd684a0304bd2757e9ec4158ea7bc36ec40e224e",
+   "from": "download",
+   "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/us_lexicon_cache.json"
+  }
+ ]
+}
