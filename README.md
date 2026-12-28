@@ -2,12 +2,13 @@
 
 A voice assistant for the Mac, in the spirit of the one in the films, that sits on top of [Claude Code](https://claude.com/claude-code). Say "Hey Jarvis, what's running?" and he tells you what your Claude Code sessions are doing. Give him a job in a project and he does it after your yes, asking before each step that matters.
 
-This is a personal project. It is not connected to Marvel, Anthropic, Google or Apple.
+This is a personal project. It is not connected to Marvel, Anthropic, Groq, Cloudflare, Google or Apple.
 
 ## What he does
 
 - **Knows your sessions.** Which are working, finished or waiting for you, and what changed in each project. He also tells you by himself.
-- **Answers out loud**, with a voice that runs on your Mac. Simple questions need no AI, harder ones go to Claude, and general ones can go to Gemini with your own free key.
+- **Answers out loud**, with a voice that runs on your Mac. What he knows himself needs no AI. Simple general questions can go to free models (Groq, Cloudflare, Gemini) with your own free keys, and they take over from each other when one is used up. The rest goes to Claude.
+- **Researches.** For a job of several steps he tells you his plan first. After your yes, Claude searches the web and reads your project in separate steps, and he saves a one-page report in `~/Jarvis Reports`.
 - **Remembers** what you tell him to, as plain text notes in `~/Second Brain`.
 - **Does tasks.** Ordinary edits inside the project are covered by your yes to the task. Known tests and builds need a spoken yes. Anything risky, such as deleting, installing, going online or committing, needs a click, or the talk key plus the words "approve delete".
 
@@ -33,13 +34,14 @@ He is a small icon in the menu bar. Say "Hey Jarvis" or press Control + Option +
 app/tools/test.sh Work        # the tests of one package
 app/tools/check-all.sh        # everything, hidden and silent, about eight minutes. Quit Jarvis first
 app/tools/check-tasks.sh real # one short task with the real Claude, in a throwaway project
+app/tools/check-workflow.sh   # a research workflow on a made-up project, with a stand-in for Claude
 ```
 
 The page checks need Google Chrome.
 
 ## Privacy and safety
 
-Speech recognition and his voice stay on your Mac. Questions for Claude go to Anthropic with the facts needed to answer them. Gemini gets nothing until you add a key. The rules he follows are in [design.md](docs/design.md), how approvals work and where they stop is in [tasks-design.md](docs/tasks-design.md), and the check of the outside code is in [security-report.md](docs/security-report.md).
+Speech recognition and his voice stay on your Mac. Questions for Claude go to Anthropic with the facts needed to answer them. Groq, Cloudflare and Gemini get nothing until you add a key for them. After that, simple general questions go there, and so does whatever you send by naming one, such as "Ask Groq", or by saying yes when Claude is used up and he offers a free model. A follow-up takes along up to three earlier questions that went to a free model, with their answers, even when another of the services answers it. Google may use what Gemini gets on its free plan. Web searches happen only in a plan or task you approved. The rules he follows are in [design.md](docs/design.md), how approvals work and where they stop is in [tasks-design.md](docs/tasks-design.md), how questions are routed and research works is in [orchestrator-design.md](docs/orchestrator-design.md), and the check of the outside code is in [security-report.md](docs/security-report.md).
 
 Some approved commands, such as installs, run without the sandbox and can reach all your files. He says so when that is the case. No test proves that there are no flaws, so use him with care.
 
