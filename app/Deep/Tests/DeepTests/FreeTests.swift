@@ -244,3 +244,37 @@ private func good(_ model: FreeModel) -> [FreePart] { [.by(model), .sentence("On
         await #expect(throws: error) { _ = try await collect(await DeepAnswer(claude: try Fake(play).program).answer("Well?", facts: "", folder: nil)) }
     }
 }
+
+/// With the lines that show his tone for ideas, the free models began plain answers with "Quite right, sir" (tried on 28 December).
+@Test func freeModelsGetInstructionsForPlainQuestions() {
+    let rules = FreeAnswer.instructions
+    for line in ["Quite right", "I'm afraid not", "thinking partner"] { #expect(!rules.contains(line)) }
+    #expect(rules.contains("Start with the answer itself"))
+    #expect(rules.contains("like 10,080"))
+    #expect(rules.contains("say that you can't check it, and don't guess"))
+    #expect(rules.contains("never say that you will or did"))
+}
+
+/// Gemini once stopped in the middle of a sentence, and it passed for a whole answer (28 December).
+@Test func anAnswerThatStopsHalfwayIsNoWholeAnswer() async throws {
+    func ends(_ model: FreeModel, _ body: String, _ said: [String], _ error: FreeError?) async {
+        let secret = "key-\(UUID().uuidString)"
+        Services.scripts.withLock { $0[secret] = .init(body: body) }
+        var got: [String] = [], failed: FreeError?
+        do {
+            for try await part in FreeAnswer(model, key: model.service == .cloudflare ? "\(account):\(secret)" : secret, address: nil, protocols: [Services.self]).answer("Why?", earlier: []) {
+                if case .sentence(let text) = part { got.append(text) }
+            }
+        } catch { failed = error as? FreeError }
+        #expect(got == said && failed == error)
+    }
+    let start = "It is not, sir. The myth persists despite the wall being far"
+    // The line went dead, the service cut it, or it says it is done in the middle of a sentence. The half sentence isn't spoken.
+    for end in [nil, "MAX_TOKENS", "RECITATION", "STOP"] { await ends(.geminiLight, google(start, end: end), ["It is not, sir."], .brokeOff) }
+    for model in [FreeModel.groqLarge, .gemma] {
+        for end in [nil, "length", "stop"] { await ends(model, chat(start) + (end.map { chat(nil, end: $0) } ?? ""), ["It is not, sir."], .brokeOff) }
+        await ends(model, chat("Ulaanbaatar", end: "stop"), ["Ulaanbaatar"], nil)       // short, but whole
+    }
+    // Nothing was said yet, so the next one can simply take over.
+    await ends(.geminiLight, google("The myth persists despite"), [], .unreachable)
+}

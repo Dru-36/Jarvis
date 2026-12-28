@@ -218,7 +218,7 @@ The time is for a Claude that is already started and waiting, on four questions 
 
 ## Addition 2: free models that take over from each other
 
-28 December 2026. **Approved and built on 28 December. No keys yet, so no free model has been asked anything.**
+28 December 2026. **Approved and built on 28 December.**
 
 ### What you get
 
@@ -307,4 +307,6 @@ Groq: [limits](https://console.groq.com/docs/rate-limits), [your data](https://c
 - **Your earlier choice "Only when I say Ask Gemini" is gone from the menu.** Each service has a switch instead: "Use it for simple questions". It is on once you add a key. Naming a service works even when it is switched off.
 - **Without internet** he says so at once for a question about your work, and lets the model on this Mac answer a general one.
 - **"Think harder"** always means Opus. Only "Ask Gemini, think harder" uses the stronger Gemini.
-- Not tried yet: real answers from Groq, Cloudflare and Gemini. That needs your keys.
+- **Tried with real keys on 28 December**, 16 made-up questions to each. First words after 0.3 to 0.6 seconds from Groq, 0.5 to 2.1 from Cloudflare and 1.0 to 8.6 from Gemini, which was overloaded that evening.
+- **The free models have their own instructions.** With those meant for weighing your ideas, they began plain answers with "Quite right, sir" or "I'm afraid not, sir".
+- **An answer that stops in the middle of a sentence** counts as broken off, even when the service says that it is done. Gemini did that once.

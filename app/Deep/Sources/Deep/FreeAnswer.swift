@@ -42,7 +42,14 @@ struct FreeAnswer: Sendable {
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model.rawValue):streamGenerateContent?alt=sse")!
         }
     }
-    static let instructions = Character.text + " You can't look anything up. When an answer depends on news, prices, scores, weather or "
+    /// Not `Character.text`: that is for weighing the owner's ideas, and made these models agree or disagree with a plain question.
+    static let instructions = "You are Jarvis, a voice assistant with a British butler's manners and a dry wit. You get plain general "
+        + "questions. Start with the answer itself. A question is not a claim, so don't open by agreeing, disagreeing, praising or "
+        + "correcting. Only when the question rests on a mistake, say so and give the right picture. You are heard, not read: plain "
+        + "words, no markup, no jargon, at most two short sentences for a fact and at most four for an explanation. Write numbers with "
+        + "digits, with a comma for thousands, like 10,080. One dry turn of phrase is welcome when it fits, about the subject and "
+        + "never about the user, and never in place of a fact. Leave out what you aren't sure of, or say that you aren't sure. Don't "
+        + "name a source, person or date unless you are certain. Don't end with a question or an offer. You can't look anything up. When an answer depends on news, prices, scores, weather or "
         + "anything else that changes, say that you can't check it, and don't guess. You can't carry out work, so never say that you will or did."
 
     /// What the owner pasted, or nil when it can't be a key. Cloudflare needs the account's number too: "number:token".
@@ -128,7 +135,7 @@ struct FreeAnswer: Sendable {
             throw problem(answer, text)
         }
         if let left = answer.value(forHTTPHeaderField: "x-ratelimit-remaining-requests").flatMap({ Int($0) }) { out.yield(.left(left)) }
-        var words = Sentences()
+        var words = Sentences(), whole = false        // whole: the service says that it finished by itself
         for try await line in bytes.lines where line.hasPrefix("data:") {
             let data = Data(line.dropFirst(5).utf8)
             var ended = false
@@ -138,15 +145,19 @@ struct FreeAnswer: Sendable {
                 let candidate = part.candidates?.first
                 for piece in candidate?.content?.parts ?? [] where piece.thought != true { for s in words.add(piece.text ?? "") { out.yield(.sentence(s)) } }
                 ended = candidate?.finishReason != nil
+                whole = candidate?.finishReason == "STOP"
                 if ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"].contains(candidate?.finishReason), words.spoken == 0 { throw FreeError.refused }
             } else {
                 guard let choice = try? JSONDecoder().decode(ChatPart.self, from: data).choices?.first else { continue }
                 for s in words.add(choice.delta?.content ?? "") { out.yield(.sentence(s)) }
                 ended = choice.finish_reason != nil
+                whole = choice.finish_reason == "stop"
                 if choice.finish_reason == "content_filter", words.spoken == 0 { throw FreeError.refused }
             }
             if words.isFull || ended { break }
         }
+        // Half a sentence isn't passed on, and never passes for a whole answer.
+        if !words.isFull, !whole || words.isOpen { throw words.spoken == 0 ? FreeError.unreachable : .brokeOff }
         for sentence in words.flush() { out.yield(.sentence(sentence)) }
         if words.spoken == 0 { throw FreeError.unreachable }
     }

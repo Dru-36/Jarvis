@@ -28,6 +28,12 @@ struct Sentences {
         return sentences
     }
 
+    /// After at least one finished sentence, the rest stops in the middle of one.
+    var isOpen: Bool {
+        guard spoken > 0, let last = text.trimmingCharacters(in: CharacterSet(charactersIn: " \n\r\t*_`")).last else { return false }
+        return last.isLetter || last.isNumber || last == ","
+    }
+
     /// Nothing more comes: what is left is a sentence too.
     mutating func flush() -> [String] {
         var sentences: [String] = []
