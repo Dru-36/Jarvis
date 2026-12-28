@@ -88,14 +88,29 @@ actor FakeEars: Hearing {
 
 actor FakeThinker: Thinker {
     var log: [String] = []
-    var questions: [(text: String, facts: String, folder: String?)] = []
-    private var out: AsyncThrowingStream<String, Error>.Continuation?
-    func warmUp(folder: String?) async { log.append(folder.map { "warm \($0)" } ?? "warm") }
-    func cancel() async { log.append("cancel"); out?.finish() }
-    func answer(_ question: String, facts: String, folder: String?) async -> AsyncThrowingStream<String, Error> {
+    var questions: [(text: String, facts: String, folder: String?)] = [], minds: [Mind] = []      // without what the judge got
+    var judged: [(text: String, facts: String)] = []
+    /// What the judge says. Nil: he never comes back.
+    var verdict: [String]? = ["OWN"], judgeFails: DeepError?
+    private var out: AsyncThrowingStream<String, Error>.Continuation?, judging: AsyncThrowingStream<String, Error>.Continuation?
+    func judge(_ says: [String]?, fails: DeepError? = nil) { (verdict, judgeFails) = (says, fails) }
+    func warmUp(folder: String?, _ mind: Mind) async { if mind == .quick { log.append(folder.map { "warm \($0)" } ?? "warm") } }
+    func cancel(_ mind: Mind?) async {
+        judging?.finish()
+        if mind == nil { log.append("cancel"); out?.finish() }
+    }
+    func answer(_ question: String, facts: String, folder: String?, _ mind: Mind) async -> AsyncThrowingStream<String, Error> {
+        let (stream, out) = AsyncThrowingStream.makeStream(of: String.self)
+        if mind == .judge {
+            judged.append((question, facts))
+            judging = out
+            for s in verdict ?? [] { out.yield(s) }
+            if verdict != nil || judgeFails != nil { out.finish(throwing: judgeFails) }
+            return stream
+        }
         log.append("answer")
         questions.append((question, facts, folder))
-        let (stream, out) = AsyncThrowingStream.makeStream(of: String.self)
+        minds.append(mind)
         self.out = out
         return stream
     }
@@ -157,29 +172,43 @@ actor FakeSessions: SessionSource {
 }
 
 final class FakeKeeper: KeyKeeper, @unchecked Sendable {
-    var key: String?
+    var key: String?, slow = Duration.zero       // macOS may ask the owner first
     var isThere: Bool { key != nil }
-    func read() async -> String? { key }
+    func read() async -> String? { try? await Task.sleep(for: slow); return key }
     func save(_ k: String) -> Bool { key = k; return true }
     func remove() { key = nil }
 }
 
-final class FakeGemini: GeneralThinker, @unchecked Sendable {
-    var key = "", asked: [(question: String, earlier: [GeminiAnswer.Exchange], strong: Bool)] = []
-    var failures: [GeminiError] = []
-    func answer(_ question: String, earlier: [GeminiAnswer.Exchange], strong: Bool) -> AsyncThrowingStream<String, Error> {
-        asked.append((question, earlier, strong))
-        let failure = failures.isEmpty ? nil : failures.removeFirst()
+final class FakeFree: FreeThinker, @unchecked Sendable {
+    struct Asked: Equatable { var question: String, earlier: [Deep.Exchange], only: FreeService?, strong: Bool, address: String?, services: [FreeService] }
+    var asked: [Asked] = [], keys: [String?] = [], failures: [FreeError] = [], resting: Set<FreeModel> = []
+    func answer(_ question: String, earlier: [Deep.Exchange], only: FreeService?, strong: Bool, address: String?, services: [FreeService],
+                key: @escaping @Sendable (FreeService) async -> String?) -> AsyncThrowingStream<FreePart, Error> {
+        asked.append(Asked(question: question, earlier: earlier, only: only, strong: strong, address: address, services: services))
+        let failure = failures.isEmpty ? nil : failures.removeFirst(), model = FreeModel.allCases.first { $0.service == services[0] }!
         return AsyncThrowingStream { out in
-            if failure == nil { out.yield("Because of the air, sir."); out.yield("Blue light scatters most.") }
-            out.finish(throwing: failure)
+            Task {
+                self.keys.append(await key(services[0]))
+                if failure == nil || failure == .brokeOff { out.yield(.by(model)); out.yield(.sentence("Because of the air, sir.")) }
+                if failure == nil { out.yield(.sentence("Blue light scatters most.")) }
+                out.finish(throwing: failure)
+            }
         }
     }
+    func states(_ services: [FreeService]) async -> [FreeState] {
+        FreeModel.allCases.filter { services.contains($0.service) }.map { FreeState(model: $0, until: resting.contains($0) ? Around.noon + 9000 : nil, today: resting.contains($0), count: asked.count) }
+    }
+    func renewed(_ service: FreeService) async {}
+}
+
+struct FakeLocal: LocalThinker {
+    var isThere = true
+    func answer(_ question: String, address: String?) -> AsyncThrowingStream<String, Error> { AsyncThrowingStream { $0.yield("The Mac says so."); $0.finish() } }
 }
 
 final class Around {
     static let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
-    var heard = false, clock = Around.noon
+    var heard = false, online = true, clock = Around.noon, opened: [URL] = []
 }
 
 @MainActor final class Rig {
@@ -190,9 +219,10 @@ final class Around {
     var addresses: [String?] = []
     var voices: [String] = []
     var wiring: Wiring!
-    let around = Around(), key = FakeKeeper(), gemini = FakeGemini()
+    let around = Around(), key = FakeKeeper(), groqKey = FakeKeeper(), free = FakeFree()
+    var judges: [Settings.Judge] = []
 
-    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), questionPause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil) {
+    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), questionPause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil) {
         sessions = FakeSessions(list ?? [
             SessionFact(id: "s1", folder: "/x/ledger-api", project: "ledger-api", title: "Payouts", state: .finished, since: Date(timeIntervalSinceNow: -600)),
             SessionFact(id: "s2", folder: "/x/trip-planner", project: "trip-planner", title: "Maps", state: .working, since: Date(timeIntervalSinceNow: -60)),
@@ -200,11 +230,11 @@ final class Around {
         wiring = Wiring(Parts(
             ears: ears, waker: waker, sessions: sessions, projects: projects, display: display, sound: sound, store: store,
             makeKey: { [unowned self] in let k = FakeKey(); keys.append(k); return k },
-            makeThinker: { [unowned self] in addresses.append($0); return thinker },
+            makeThinker: { [unowned self] in addresses.append($0); judges.append($1); return thinker },
             makeSpeaker: { [unowned self] in voices.append($0); return speaker },
-            geminiKey: key, makeGemini: { [gemini] key, _ in gemini.key = key; return gemini }, notes: notes, worker: worker,
+            keys: [.gemini: key, .groq: groqKey], free: free, local: FakeLocal(), online: { [around] in around.online }, notes: notes, worker: worker, researcher: researcher, open: { [around] in around.opened.append($0) },
             ownerIsHeard: { [around] in around.heard }, now: { [around] in around.clock }, askAgain: .milliseconds(30),
-            pause: .milliseconds(60), simplePause: simplePause, questionPause: questionPause, offer: offer, patience: patience, decision: decision, seen: .milliseconds(20), falseAlarm: falseAlarm))
+            pause: .milliseconds(60), simplePause: simplePause, questionPause: questionPause, offer: offer, patience: patience, decision: decision, seen: .milliseconds(20), verdict: .milliseconds(300), falseAlarm: falseAlarm))
         wiring.start()
     }
 
@@ -344,101 +374,246 @@ actor FakeWaker: Waking {
     }
 }
 
-@MainActor @Suite(.serialized) struct Gemini {
-    private func rig(itself: Bool = false) -> Rig {
-        let rig = Rig()
-        rig.key.key = "a-made-up-key-for-tests"
-        if itself { rig.wiring.change { $0.geminiByItself = true } }
+/// Which model answers what.
+@MainActor @Suite(.serialized) struct Routing {
+    private let simple = "Why is the sky blue?", hard = "When is a monolith better than microservices?"
+    private func rig(groq: Bool = true, gemini: Bool = false, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil) -> Rig {
+        let rig = Rig(worker: worker, researcher: researcher)
+        if groq { rig.groqKey.key = "a-made-up-groq-key" }
+        if gemini { rig.key.key = "a-made-up-key-for-tests" }
         return rig
+    }
+    private func claude(_ rig: Rig, _ n: Int = 1) async { await until("Claude") { await rig.thinker.questions.count == n } }
+    private func last(_ rig: Rig) -> String { rig.answers.last?.say ?? "" }
+
+    @Test func simpleGoesToAFreeOneWithoutAJudge() async {
+        let rig = rig()
+        await rig.ask(simple)
+        await until("both sentences") { rig.answers.count == 2 }
+        #expect(rig.free.asked == [.init(question: simple, earlier: [], only: nil, strong: false, address: "sir", services: [.groq])] && rig.free.keys == ["a-made-up-groq-key"])
+        #expect(rig.answers.allSatisfy { $0.by == "Groq" && !$0.usedClaude } && rig.display.log.contains(.thinking(claude: false, by: "Groq")))
+        #expect(await rig.thinker.questions.isEmpty)
+        #expect(await rig.thinker.judged.isEmpty)
+    }
+    @Test func withoutAKeyTheQuickClaudeAnswersSimpleOnes() async {
+        let rig = rig(groq: false)
+        await rig.ask(simple)
+        await claude(rig)
+        #expect(await rig.thinker.minds == [.quick])
+        #expect(await rig.thinker.judged.isEmpty)
+        #expect(rig.free.asked.isEmpty)
+    }
+    @Test func theJudgeAnswersAHardOneItself() async {
+        let rig = rig()
+        await rig.thinker.judge(["When one team can hold it in its head, sir.", "Split it when that stops."])
+        await rig.ask(hard)
+        await until("both sentences") { rig.answers.count == 2 }
+        #expect(rig.answers.allSatisfy { $0.usedClaude && $0.by == "Claude Opus" })
+        #expect(await rig.thinker.questions.isEmpty)
+        #expect(rig.free.asked.isEmpty)
+        #expect(await rig.thinker.judged.first?.facts.contains("ledger api") == true)
+        #expect(rig.wiring.exchanges.last?.answered == "When one team can hold it in its head, sir. Split it when that stops.")
+    }
+    @Test func eachVerdictGoesToItsOwn() async {
+        for (verdict, question, mind) in [("OWN", "What was the doctor's advice about the knee?", Mind.quick), ("DEEP", "Why does the checkout fail on Safari?", .deep)] {
+            let rig = rig()
+            await rig.thinker.judge([verdict])
+            await rig.ask(question)
+            await claude(rig)
+            #expect(await rig.thinker.minds == [mind])
+            #expect(rig.free.asked.isEmpty)
+            await rig.thinker.say("So it is.")
+            await until("the answer") { rig.answers.count == 1 }
+            #expect(rig.answers[0].by == (mind == .deep ? "Claude Opus" : "Claude Haiku"))
+        }
+    }
+    /// Two keys: the judge alone can't send a question out.
+    @Test func aWrongSimpleStaysWithClaude() async {
+        for (question, goes) in [("What should I pay my brother?", false), ("Is my salary fair?", false), ("What does Priya's contract say about me?", false), ("Why did it do that?", false), ("How long does an egg need for a soft yolk?", true)] {
+            let rig = rig()
+            await rig.thinker.judge(["SIMPLE"])
+            await rig.ask(question)
+            if goes { await until("Groq") { rig.answers.count == 2 } } else { await claude(rig) }
+            #expect(rig.free.asked.isEmpty != goes, "\(question)")
+        }
+    }
+    @Test func aProjectStaysWithClaudeWhateverTheJudgeSays() async {
+        for (says, mind) in [("SIMPLE", Mind.quick), ("LIVE", .quick), ("A long answer about nothing, sir.", .deep), ("DEEP", .deep)] {
+            let rig = rig()
+            await rig.thinker.judge([says])
+            await rig.ask("Is there a hole in the retry logic of ledger api?")
+            await claude(rig)
+            #expect(await rig.thinker.minds == [mind])
+            #expect(await rig.thinker.questions.first?.folder == "/x/ledger-api")
+            #expect(rig.free.asked.isEmpty && !rig.answers.contains { $0.say.contains("about nothing") })
+        }
+    }
+    @Test func aSlowOrBrokenJudgeHoldsNobodyUp() async {
+        for (says, fails) in [(nil, nil), ([], nil), ([], DeepError.unavailable)] as [([String]?, DeepError?)] {
+            let rig = rig()
+            await rig.thinker.judge(says, fails: fails)
+            await rig.ask(hard)
+            await claude(rig)
+            #expect(await rig.thinker.minds == [.quick])
+        }
+    }
+    @Test func onlyThePlainRules() async {
+        let rig = rig()
+        rig.wiring.change { $0.judge = .rules }
+        #expect(rig.judges == [.opus, .rules])
+        await rig.ask(hard)
+        await claude(rig)
+        #expect(await rig.thinker.minds == [.quick])
+        #expect(await rig.thinker.judged.isEmpty)
+    }
+    @Test func whatChangesIsLookedUpOnlyAfterAYes() async {
+        let researcher = FakeResearcher(), rig = rig(worker: FakeWorker(), researcher: researcher)
+        await researcher.use([.init(.look, "What is the price of gold?"), .init(.write, "")])
+        await rig.thinker.judge(["LIVE"])
+        await rig.ask("What is the price of gold today?")
+        await until("the plan") { last(rig).contains("changes too often") && last(rig).contains("Shall I start") }
+        #expect(await researcher.log.count == 1)
+        await rig.ask("Yes.")
+        await until("the start") { await researcher.log.last == "start" }
+        // No plan: then Claude says that it can't check.
+        let other = self.rig(worker: FakeWorker(), researcher: FakeResearcher())
+        await other.thinker.judge(["LIVE"])
+        other.around.online = true
+        let none = FakeResearcher(), third = self.rig(worker: FakeWorker(), researcher: none)
+        await none.use([])
+        await third.thinker.judge(["STEPS"])
+        await third.ask("Which of these are cheapest, one by one?")
+        await claude(third)
+    }
+    @Test func thinkHarderMeansOpusAlsoForTheLastQuestion() async {
+        let rig = rig()
+        await rig.ask(simple)
+        await until { rig.answers.count == 2 }
+        await rig.answered()
+        await rig.ask("Think harder.")
+        await claude(rig)
+        #expect(await rig.thinker.questions.first?.text == simple)
+        await rig.thinker.say("Rayleigh, sir."); await rig.thinker.end()
+        await rig.answered()
+        await rig.ask("Think harder about the retry limit of ledger api.")
+        await claude(rig, 2)
+        await rig.thinker.say("It is a guess."); await rig.thinker.end()
+        await rig.answered()
+        await rig.ask("Ask Claude why tea cools.")
+        await claude(rig, 3)
+        #expect(await rig.thinker.minds == [.deep, .deep, .deep])
+        #expect(await rig.thinker.questions.map(\.folder) == [nil, "/x/ledger-api", nil])
+        #expect(await rig.thinker.judged.isEmpty)
+        #expect(rig.free.asked.count == 1)
     }
 
     @Test func askedByName() async {
-        let rig = rig()
-        await rig.ask("Ask Gemini why the sky is blue.")
+        let rig = rig(gemini: true)
+        rig.wiring.change { $0.freeOff = ["gemini"] }              // by name it still works
+        await rig.ask("Ask Gemini to think harder about why the sky is blue.")
         await until("both sentences") { rig.answers.count == 2 }
-        #expect(rig.gemini.asked.map(\.question) == ["Why the sky is blue."] && rig.gemini.key == "a-made-up-key-for-tests")
-        #expect(rig.answers.allSatisfy { $0.usedGemini && !$0.usedClaude })
-        #expect(rig.display.log.contains(.thinking(claude: false, gemini: true)))
+        #expect(rig.free.asked == [.init(question: "Why the sky is blue.", earlier: [], only: .gemini, strong: true, address: "sir", services: [.gemini])])
+        #expect(rig.answers.allSatisfy { $0.by == "Gemini" })
+        await rig.answered()
+        await rig.ask("Ask Cloudflare what tea is.")
+        await until { last(rig).contains("no key for Cloudflare") }
+        #expect(rig.free.asked.count == 1)
+    }
+    @Test func aServiceSwitchedOffGetsNothing() async {
+        let rig = rig(gemini: true)
+        rig.wiring.change { $0.freeOff = ["groq"] }
+        await rig.ask(simple)
+        await until { rig.answers.count == 2 }
+        #expect(rig.free.asked.map(\.services) == [[.gemini]])
+    }
+    @Test func whatClaudeWasToldNeverGoesThere() async throws {
+        let rig = rig()
+        for (n, q) in ["Why did ledger api pick that retry limit?", "And why is that?"].enumerated() {      // still about the project
+            await rig.ask(q)
+            await claude(rig, n + 1)
+            await rig.thinker.say("A private reason."); await rig.thinker.end()
+            await rig.answered()
+        }
+        #expect(rig.free.asked.isEmpty)
+        await rig.ask(simple)
+        await until("Groq") { rig.free.asked.count == 1 }
+        await rig.answered()
+        await rig.ask("And why is that?")                       // now it is about the sky
+        await until("Groq again") { rig.free.asked.count == 2 }
+        try #require(rig.free.asked.count == 2)
+        #expect(rig.free.asked[0].earlier.isEmpty && rig.free.asked[1].earlier == [.init(asked: simple, answered: "Because of the air, sir. Blue light scatters most.")])
+    }
+    @Test func whenNoneIsLeftClaudeAnswersAndItIsSaidOnce() async {
+        let rig = rig()
+        rig.free.failures = [.noneLeft(today: true), .noneLeft(today: true), .refused]
+        for n in 1...3 {
+            await rig.ask(simple)
+            await claude(rig, n)
+            await rig.thinker.say("The air, sir."); await rig.thinker.end()
+            await rig.answered()
+        }
+        #expect(await rig.thinker.minds == [.quick, .quick, .quick])
+        #expect(rig.answers.map(\.say).filter { $0.contains("done for today") }.count == 1)
+    }
+    @Test func anAnswerThatBreaksOff() async {
+        let rig = rig(worker: FakeWorker())
+        rig.free.failures = [.brokeOff]
+        await rig.ask(simple)
+        await until("the offer") { last(rig).contains("Shall I ask another") }
+        await rig.answered()
+        await rig.ask("Yes.")
+        await until("the other") { rig.free.asked.count == 2 }
+        #expect(rig.free.asked[1].question == simple)
+    }
+
+    // Claude has nothing left.
+    @Test func aProjectGoesNowhereElse() async {
+        let rig = rig()
+        await rig.thinker.judge(nil, fails: .usedUp(back: Around.noon + 3600))
+        await rig.ask("Why does ledger api stop after five?")
+        await until { last(rig).contains("Claude is used up") }
+        #expect(last(rig).contains("It's back at") && last(rig).contains("don't send your projects"))
+        #expect(rig.free.asked.isEmpty)
         #expect(await rig.thinker.questions.isEmpty)
     }
-
-    /// The owner has to choose this first.
-    @Test func neverByItselfUnlessChosen() async {
-        for itself in [false, true] {
-            let rig = rig(itself: itself)
-            await rig.ask("Why is the sky blue?")
-            if itself { await until { rig.answers.count == 2 } } else { await until { await rig.thinker.questions.count == 1 } }
-            #expect(rig.gemini.asked.count == (itself ? 1 : 0))
+    @Test func inDoubtHeAsksFirst() async {
+        for yes in [true, false] {
+            let rig = rig(worker: FakeWorker())
+            await rig.thinker.judge(nil, fails: .usedUp(back: nil))
+            await rig.ask("What should I name the new service?")
+            await until { last(rig).contains("Shall I ask a free model") }
+            #expect(rig.free.asked.isEmpty)
+            await rig.answered()
+            await rig.ask(yes ? "Yes." : "No.")
+            await until { yes ? rig.free.asked.count == 1 : last(rig).contains("Very well") }
+            #expect(rig.free.asked.map(\.question) == (yes ? ["What should I name the new service?"] : []))
         }
     }
-
-    @Test func whatClaudeWasToldNeverGoesThere() async throws {
-        let rig = rig(itself: true)
-        await rig.ask("Why did ledger api pick that retry limit?")
-        await until { await rig.thinker.questions.count == 1 }
-        await rig.thinker.say("A private reason.")
-        await rig.thinker.end()
-        await rig.answered()
-        await rig.ask("And why is that?")                       // still about the project
-        await until("Claude again") { await rig.thinker.questions.count == 2 }
-        await rig.thinker.say("Another private reason.")
-        await rig.thinker.end()
-        await rig.answered()
-        #expect(rig.gemini.asked.isEmpty)
-        await rig.ask("Why is the sky blue?")
-        await until("Gemini") { rig.gemini.asked.count == 1 }
-        try #require(rig.gemini.asked.count == 1)
-        await rig.answered()
-        #expect(rig.gemini.asked[0].earlier.isEmpty)
-        await rig.ask("And why is that?")                       // now it is about the sky
-        await until("Gemini again") { rig.gemini.asked.count == 2 }
-        try #require(rig.gemini.asked.count == 2)
-        #expect(rig.gemini.asked[1].earlier == [.init(asked: "Why is the sky blue?", answered: "Because of the air, sir. Blue light scatters most.")])
-    }
-
-    @Test func claudeStepsIn() async {
-        for (failures, asks) in [([GeminiError.usedUp], 1), ([.unreachable], 1), ([.badKey], 1), ([.refused], 1)] {
-            let rig = rig()
-            rig.gemini.failures = failures
-            await rig.ask("Ask Gemini why the sky is blue.")
-            await until("Claude") { await rig.thinker.questions.count == 1 }
-            #expect(rig.gemini.asked.count == asks)
-            #expect(rig.display.log.last { if case .thinking = $0 { true } else { false } } == .thinking(claude: true))
-            #expect(rig.wiring.notices.contains { $0.contains("Gemini") } == [.usedUp, .badKey].contains(failures[0]))
+    @Test func theMacItselfIsTheLastOne() async {
+        for offline in [true, false] {
+            let rig = rig(groq: false)
+            rig.around.online = !offline
+            await rig.ask(simple)
+            if !offline { await claude(rig); await rig.thinker.end(DeepError.usedUp(back: nil)) }
+            await until("the Mac") { last(rig) == "The Mac says so." }
+            #expect(rig.answers.allSatisfy { $0.by == "this Mac" } && rig.answers[0].say.contains("pinch of salt"))
         }
-    }
-
-    @Test func thinkHarderFallsBackToTheLightOne() async {
         let rig = rig()
-        rig.gemini.failures = [.usedUp]
-        await rig.ask("Ask Gemini to think harder about why the sky is blue.")
-        await until { rig.answers.count == 2 }
-        #expect(rig.gemini.asked.map(\.strong) == [true, false])
+        rig.around.online = false
+        await rig.ask("What was the doctor's advice about my knee?")
+        await until { last(rig).contains("no internet connection") }
+        #expect(await rig.thinker.questions.isEmpty)
+        #expect(rig.free.asked.isEmpty)
     }
 
-    @Test func withoutAKeyHeSaysSo() async {
-        let rig = Rig()
-        rig.wiring.change { $0.geminiByItself = true }
-        await rig.ask("Ask Gemini why the sky is blue.")
-        await until { rig.answers.first?.say.contains("no key for Gemini") == true }
-        await rig.answered()
-        await rig.ask("Why is the sky blue?")
-        await until { await rig.thinker.questions.count == 1 }
-        #expect(rig.gemini.asked.isEmpty)
-    }
-
-    @Test func onlyAKeyIsSaved() {
-        #expect(GeminiKey.tidy("  AIzaMadeUpKeyForTests_1234567890-abc \n") == "AIzaMadeUpKeyForTests_1234567890-abc")
-        for wrong in ["", "short", "two words that are long enough", "https://example.com/aaaaaaaaaaaaaaaa"] { #expect(GeminiKey.tidy(wrong) == nil) }
-    }
-
-    /// One file may reach the internet, and it knows one address.
+    /// One file may reach the internet, and it knows three addresses.
     @Test func oneDoorToTheInternet() throws {
         for (name, text) in try WiringTests.sources() {
-            if name != "Deep/GeminiAnswer.swift" {
+            if name != "Deep/FreeAnswer.swift" {
                 for word in ["URLSession", "URLRequest", "CFNetwork", "NSURLConnection", "contentsOf: URL(string"] { #expect(!text.contains(word), "\(name) uses \(word)") }
             } else {
-                #expect(text.components(separatedBy: "https://").count == 2 && text.contains("https://\\(Self.host)/"))
+                #expect(text.components(separatedBy: "https://").count == 4)
+                for host in ["api.groq.com/", "api.cloudflare.com/", "generativelanguage.googleapis.com/"] { #expect(text.contains("https://" + host)) }
             }
         }
     }
@@ -653,7 +828,7 @@ actor FakeWaker: Waking {
         rig.wiring.change { $0.muted = true }
         #expect(rig.store.saved.count == 1 && rig.sound.muted)
         let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(rig.store.saved[0])) as! [String: Any]
-        #expect(Set(fields.keys) == ["muted", "voice", "key", "address", "wake", "loginSet", "news", "geminiByItself"])
+        #expect(Set(fields.keys) == ["muted", "voice", "key", "address", "wake", "loginSet", "news", "judge", "freeOff"])
         // Only the settings, the demo's own pictures and the check's own log ever reach a file.
         let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/Jarvis").standardized
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
@@ -721,9 +896,11 @@ actor FakeWaker: Waking {
 
     /// S8. Only these files may write anything: his notes, the settings, the list of the voice's own files, the two test modes,
     /// and for tasks the copies for undo and the two settings files that Claude is started with. None of those holds what was said.
+    /// A workflow is the one exception: its page, which the owner asked for, names the questions they approved. Its gate notes only links.
+    /// The free models have a list of counts and times (see theNextOneTakesOver).
     @Test func noPartWritesDownWhatYouSay() throws {
         for (name, text) in try Self.sources()
-        where !["Memory/Notebook.swift", "Mac/Settings.swift", "Voice/FileCheck.swift", "Mac/Demo.swift", "Mac/Check.swift", "Work/Keeper.swift", "Work/Worker.swift"].contains(name) {
+        where !["Memory/Notebook.swift", "Mac/Settings.swift", "Voice/FileCheck.swift", "Mac/Demo.swift", "Mac/Check.swift", "Work/Keeper.swift", "Work/Worker.swift", "Work/Researcher.swift", "Work/main.swift", "Deep/FreeModels.swift"].contains(name) {
             for word in ["write(to:", "createFile", "UserDefaults", "forWritingTo", "forWritingAtPath", "forUpdating", "NSLog", "Logger(", "os_log",
                          "print(", "fopen(", "OutputStream", "O_CREAT"] {
                 #expect(!text.contains(word), "\(name) uses \(word)")
@@ -1137,7 +1314,7 @@ actor FakeWaker: Waking {
         await rig.answered()
         #expect(rig.answers.last?.say.hasPrefix("Gone, sir") == true)
         let toClaude = await rig.thinker.questions.count
-        #expect(toClaude == 0 && rig.gemini.asked.isEmpty)
+        #expect(toClaude == 0 && rig.free.asked.isEmpty)
     }
 
     /// A yes counts only as the very next thing he hears, in the same conversation.
@@ -1174,14 +1351,14 @@ actor FakeWaker: Waking {
         #expect(!facts.lowercased().contains("zebra") && !facts.contains("tulip"))
     }
 
-    @Test func geminiNeverGetsNotes() async throws {
+    @Test func freeModelsNeverGetNotes() async throws {
         defer { clean() }
         try put("Sky.md", "The sky note says zebra.")
         let rig = Rig(notes: Notebook(folder: folder))
         rig.key.key = "k"
         await rig.ask("Ask Gemini why the sky is blue")
         await rig.answered()
-        #expect(rig.gemini.asked.count == 1 && !"\(rig.gemini.asked)".contains("zebra"))
+        #expect(rig.free.asked.count == 1 && !"\(rig.free.asked)".contains("zebra"))
     }
 
     @Test func aDictatedNoteEndsWithThatsAll() async throws {
@@ -1544,5 +1721,176 @@ actor FakeWorker: Working {
         let rig = await started()
         await rig.wiring.shutDown()
         #expect(await worker.log.last == "shut down")
+    }
+}
+
+// MARK: Workflows
+
+actor FakeResearcher: Researching {
+    nonisolated let events: AsyncStream<FlowEvent>
+    private nonisolated let out: AsyncStream<FlowEvent>.Continuation
+    nonisolated let folder = URL(filePath: "/nowhere/Jarvis Reports")
+    var log: [String] = [], isBusy = false, explained: String?
+    var steps: [FlowPlan.Step] = [.init(.look, "Which checkout tools exist?"), .init(.read, "What can it do?"), .init(.write, "")]
+    init() { (events, out) = AsyncStream.makeStream(of: FlowEvent.self) }
+    func use(_ s: [FlowPlan.Step]) { steps = s }
+    func busy() { isBusy = true }
+    func plan(_ said: String, project: (name: String, folder: String)?) throws -> FlowPlan {
+        log.append("plan \(project?.folder ?? "-"): \(said)")
+        if steps.isEmpty { throw FlowError.noPlan }
+        return FlowPlan(job: said, project: project?.name, folder: project?.folder, steps: steps)
+    }
+    func start(_ plan: FlowPlan, explain: (@Sendable (String) async -> String?)?) async throws { log.append("start"); isBusy = true; explained = await explain?("What is a kite?") }
+    func stop() { if isBusy { log.append("stop"); isBusy = false; end(.stopped, nil) } }
+    func finish(_ how: FlowEnd.How = .done, missing: [FlowPlan.Kind] = []) { isBusy = false; end(how, how == .done ? URL(filePath: "/nowhere/page.md") : nil, missing) }
+    private nonisolated func end(_ how: FlowEnd.How, _ file: URL?, _ missing: [FlowPlan.Kind] = []) { out.yield(.ended(FlowEnd(how: how, short: how == .done ? "Two do less." : "", file: file, missing: missing))) }
+}
+
+@Suite @MainActor struct WorkflowTests {
+    let researcher = FakeResearcher(), worker = FakeWorker()
+    let job = "Research checkout tools and compare them with ledger api."
+    func last(_ rig: Rig) -> String { rig.display.spoken.last?.say ?? "" }
+    func offered(_ rig: Rig) async { await rig.ask(job); await until("the plan") { self.last(rig).contains("Shall I start") } }
+    func started() async -> Rig {
+        let rig = Rig(worker: worker, researcher: researcher)
+        await offered(rig)
+        await rig.ask("Yes.")
+        await until("the start") { await researcher.log.last == "start" }
+        await until("the answer") { last(rig).contains("On it") }
+        return rig
+    }
+    func alone(_ rig: Rig) async { rig.wiring.escape(); await until("to be gone") { rig.wiring.mode == .idle && !rig.display.showing } }
+
+    @Test func thePlanIsShownAndNothingStartsBeforeTheYes() async {
+        let rig = Rig(worker: worker, researcher: researcher)
+        await offered(rig)
+        #expect(await researcher.log.count == 1)
+        #expect(await researcher.log.first?.hasPrefix("plan /x/ledger-api: ") == true)
+        guard case .approval(let request)? = rig.display.spoken.last?.panel else { Issue.record("no panel"); return }
+        #expect(request.exact.contains("It is told only: Which checkout tools exist?") && request.exact.contains("reads ledger-api without the web"))
+        await rig.ask("No.")
+        await until("the answer") { last(rig).contains("Nothing was started") }
+        await rig.ask("Yes.")
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await researcher.log.count == 1)
+    }
+    @Test func otherWordsDropThePlan() async {
+        let rig = Rig(worker: worker, researcher: researcher)
+        await offered(rig)
+        await rig.ask("What's running?")
+        await until("the answer") { rig.display.spoken.last!.panel == .overview }
+        await rig.ask("Yes.")
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await researcher.log.count == 1)
+    }
+    @Test func hisWorkflowIsNoSession() async {
+        let rig = await started()
+        #expect(!rig.wiring.sessions.contains { $0.id == "flow" })
+        #expect(rig.wiring.runsWorkflow)
+    }
+    @Test func hePresentsThePageAndOpensItAfterAYes() async {
+        let rig = await started()
+        await alone(rig)
+        await researcher.finish(missing: [.look])
+        await until("the news") { last(rig).contains("Shall I open it?") }
+        #expect(last(rig) == "Your page is ready, sir. In short: Two do less. One thing failed: the web search. Shall I open it?")
+        #expect(rig.around.opened.isEmpty)
+        await rig.ask("Yes.")
+        await until("the page") { rig.around.opened.count == 1 }
+        await until("him to go") { rig.wiring.mode == .idle }
+        await rig.ask("Open the report.")
+        await until("it again") { rig.around.opened.count == 2 }
+    }
+    @Test func aNoOpensNothing() async {
+        let rig = await started()
+        await alone(rig)
+        await researcher.finish()
+        await until("the news") { last(rig).contains("Shall I open it?") }
+        await rig.ask("No.")
+        await until("the answer") { last(rig).contains("Very well") }
+        #expect(rig.around.opened.isEmpty)
+    }
+    @Test func duringACallHeOnlyShowsALine() async {
+        let rig = await started()
+        await alone(rig)
+        rig.around.heard = true
+        await researcher.finish()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(rig.wiring.mode == .idle && !rig.display.showing)
+    }
+    @Test func stopAndStatus() async {
+        let rig = await started()
+        await rig.ask("How is the workflow going?")
+        await until("the state") { last(rig).contains("Still at it") }
+        await rig.ask("Stop the workflow.")
+        await until("the stop") { last(rig).contains("The workflow has stopped") }
+        #expect(await researcher.log.last == "stop")
+        await rig.ask("Stop the workflow.")
+        await until("nothing") { last(rig).contains("No workflow is running") }
+    }
+    @Test func aTaskAndAWorkflowNeverTogether() async {
+        let rig = await started()
+        await rig.ask("In ledger api, fix the payout test.")
+        await until("the refusal") { last(rig).contains("A workflow is running") }
+        #expect(await worker.log.isEmpty)
+        await alone(rig)
+        await researcher.finish()
+        await until("the news") { last(rig).contains("Shall I open it?") }
+        try? await worker.start("x", folder: "/x/ledger-api", project: "ledger-api")
+        await rig.ask(job)
+        await until("the other refusal") { last(rig).contains("A task is running") }
+    }
+    @Test func aPlanHeDoesNotTrustIsRefused() async {
+        await researcher.use([])
+        let rig = Rig(worker: worker, researcher: researcher)
+        await rig.ask(job)
+        await until("the refusal") { last(rig).contains("a plan I trust") }
+    }
+    @Test func neverInTheHomeFolder() async {
+        let rig = Rig([SessionFact(id: "h", folder: "/x/home", project: "garden", title: "Things", state: .finished, since: Date())], worker: worker, researcher: researcher)
+        await rig.ask("Research checkout tools and compare them with garden.")
+        await until("the refusal") { last(rig).contains("I don't read that folder") }
+        #expect(await researcher.log.isEmpty)
+    }
+    @Test func aFreeModelExplainsOnlyWithAKey() async {
+        await researcher.use([.init(.explain, "What is a kite?"), .init(.write, "")])
+        let rig = Rig(worker: worker, researcher: researcher)
+        rig.key.key = "k"
+        await rig.ask("Research kites for me.")
+        await until("the plan") { last(rig).contains("a free model, Gemini, otherwise Claude, explains") }
+        await rig.ask("Yes.")
+        await until("the explanation") { await researcher.explained != nil }
+        #expect(rig.free.asked.map(\.question) == ["What is a kite?"] && rig.free.asked[0].earlier.isEmpty)
+    }
+    @Test func aStopWhileMacOSAsksForTheKeyCounts() async {
+        await researcher.use([.init(.explain, "What is a kite?"), .init(.write, "")])
+        let rig = Rig(worker: worker, researcher: researcher)
+        (rig.key.key, rig.key.slow) = ("k", .seconds(3))
+        await rig.ask("Research kites for me.")
+        await until("the plan") { last(rig).contains("a free model, Gemini, otherwise Claude, explains") }
+        guard case .approval(let request)? = rig.display.spoken.last?.panel else { Issue.record("no panel"); return }
+        try? await Task.sleep(for: .milliseconds(500))
+        rig.display.onClick?(true, request.id)
+        try? await Task.sleep(for: .milliseconds(200))
+        await rig.ask("Carry on with the task.")
+        await until("no task beside it") { last(rig).contains("A workflow is running") }
+        await rig.ask("Stop the workflow.")
+        await until("the stop") { last(rig).contains("The workflow has stopped") }
+        try? await Task.sleep(for: .seconds(3))
+        #expect(await researcher.log.count == 1)
+        #expect(await worker.log.isEmpty)
+    }
+    @Test func heKnowsHisTools() async {
+        let rig = Rig(worker: worker, researcher: researcher)
+        await rig.ask("What tools do you have?")
+        await until("the list") { last(rig).contains("none has a key yet") }
+        rig.key.key = "k"
+        await rig.ask("What tools do you have?")
+        await until("both") { last(rig).contains("Google may read what Gemini gets") }
+    }
+    @Test func quittingStopsIt() async {
+        let rig = await started()
+        await rig.wiring.shutDown()
+        #expect(await researcher.log.last == "stop")
     }
 }

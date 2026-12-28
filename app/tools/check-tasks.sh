@@ -4,7 +4,7 @@
 # "real" lets the real Claude do it: one short task, which counts towards the plan. About a minute.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-jarvis="$(dirname "$(dirname "$here")")/Jarvis.app/Contents/MacOS/Jarvis"
+jarvis="${JARVIS_APP:-$(dirname "$(dirname "$here")")/Jarvis.app}/Contents/MacOS/Jarvis"
 work="$(mktemp -d "${TMPDIR:-/tmp}/jarvis-tasks.XXXXXX")"; work="$(cd "$work" && pwd -P)"
 app_pid=""
 finish() {

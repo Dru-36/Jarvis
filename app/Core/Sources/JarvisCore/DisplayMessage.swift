@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 public enum DisplayMessage: Equatable, Sendable {
-    case sessions([SessionFact]), listening, level(Float), heard(String), thinking(claude: Bool, gemini: Bool = false)
+    case sessions([SessionFact]), listening, level(Float), heard(String), thinking(claude: Bool, by: String? = nil)
     case speaking(Reply, Spoken, loudness: [Float]), news(String), idle
 
     /// The exact text the page receives. Dates are milliseconds since 1970. Missing values are left out.
@@ -21,9 +21,9 @@ public enum DisplayMessage: Equatable, Sendable {
             return ["type": "level", "value": Self.number(value)]
         case .heard(let text):
             return ["type": "heard", "text": text]
-        case .thinking(let claude, let gemini):
+        case .thinking(let claude, let by):
             var out: [String: Any] = ["type": "thinking", "claude": claude]
-            if gemini { out["gemini"] = true }
+            out["by"] = by
             return out
         case .speaking(let reply, let spoken, let loudness):
             var out: [String: Any] = [
@@ -37,7 +37,7 @@ public enum DisplayMessage: Equatable, Sendable {
                 "panel": Self.panel(reply.panel),
             ]
             out["about"] = reply.about
-            if reply.usedGemini { out["gemini"] = true }
+            out["by"] = reply.by
             return out
         case .news(let text):
             return ["type": "news", "text": text]

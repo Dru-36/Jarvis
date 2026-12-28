@@ -13,7 +13,13 @@ struct Settings: Codable, Equatable {
 
     var news = true             // speaks up when a session finishes, fails or needs the owner
 
-    var geminiByItself = false  // sends clearly general questions to Gemini without being told; the owner has to choose this
+    /// Who decides which model a question deserves, after the plain rules.
+    enum Judge: String, Codable, CaseIterable {
+        case opus, sonnet, rules
+        var name: String { switch self { case .opus: "Claude Opus"; case .sonnet: "Claude Sonnet"; case .rules: "" } }
+    }
+    var judge = Judge.opus
+    var freeOff: [String] = []  // free services that have a key and still get nothing by themselves
 
     init(muted: Bool = false) { self.muted = muted }
 
@@ -27,7 +33,7 @@ struct Settings: Codable, Equatable {
         return short.isEmpty ? nil : short
     }
 
-    enum CodingKeys: CodingKey { case muted, voice, key, address, wake, loginSet, news, geminiByItself }
+    enum CodingKeys: CodingKey { case muted, voice, key, address, wake, loginSet, news, judge, freeOff }
     // Written out even when empty, so "nothing" is not mistaken for "never chosen".
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -38,7 +44,8 @@ struct Settings: Codable, Equatable {
         try c.encode(wake, forKey: .wake)
         try c.encode(loginSet, forKey: .loginSet)
         try c.encode(news, forKey: .news)
-        try c.encode(geminiByItself, forKey: .geminiByItself)
+        try c.encode(judge, forKey: .judge)
+        try c.encode(freeOff, forKey: .freeOff)
     }
     // Settings saved by an older Jarvis lack the newer fields.
     init(from decoder: Decoder) throws {
@@ -50,7 +57,8 @@ struct Settings: Codable, Equatable {
         wake = try c.decodeIfPresent(Bool.self, forKey: .wake) ?? wake
         loginSet = try c.decodeIfPresent(Bool.self, forKey: .loginSet) ?? loginSet
         news = try c.decodeIfPresent(Bool.self, forKey: .news) ?? news
-        geminiByItself = try c.decodeIfPresent(Bool.self, forKey: .geminiByItself) ?? geminiByItself
+        judge = (try? c.decodeIfPresent(Judge.self, forKey: .judge)) ?? judge
+        freeOff = try c.decodeIfPresent([String].self, forKey: .freeOff) ?? freeOff
     }
 }
 

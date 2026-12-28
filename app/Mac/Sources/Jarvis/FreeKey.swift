@@ -1,9 +1,11 @@
+import Deep
 import Foundation
 import Security
 
-/// The owner's own key for Gemini. The Mac's Keychain keeps it; it is in no file or log of ours.
-struct GeminiKey: KeyKeeper {
-    private var item: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.jarvis.gemini", kSecAttrAccount: "key"] }
+/// The owner's own key for one of the free services. The Mac's Keychain keeps it; it is in no file or log of ours.
+struct FreeKey: KeyKeeper {
+    let service: FreeService
+    private var item: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.jarvis.\(service.rawValue)", kSecAttrAccount: "key"] }
 
     /// Looks without opening it, so macOS asks nothing.
     var isThere: Bool {
@@ -21,13 +23,7 @@ struct GeminiKey: KeyKeeper {
     }
     func save(_ key: String) -> Bool {
         remove()
-        return SecItemAdd(item.merging([kSecValueData: Data(key.utf8), kSecAttrLabel: "Jarvis: Gemini key"]) { $1 } as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(item.merging([kSecValueData: Data(key.utf8), kSecAttrLabel: "Jarvis: \(service.name) key"]) { $1 } as CFDictionary, nil) == errSecSuccess
     }
     func remove() { SecItemDelete(item as CFDictionary) }
-
-    /// What was pasted, or nil when it can't be a key.
-    static func tidy(_ raw: String) -> String? {
-        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return key.range(of: #"^[A-Za-z0-9._-]{20,200}$"#, options: .regularExpression) == nil ? nil : key
-    }
 }

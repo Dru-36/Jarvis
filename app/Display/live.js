@@ -13,7 +13,7 @@ const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
 
 // Who made the answer, when it wasn't he himself.
-const source = m => m.gemini === true ? 'Gemini' : m.claude === true ? 'Claude' : '';
+const source = m => typeof m.by === 'string' && m.by ? m.by.slice(0, 30) : m.claude === true ? 'Claude' : '';
 
 const live = {
   mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',

@@ -18,7 +18,7 @@ private let session = SessionFact(id: "s1", folder: "/tmp/ledger-api", project: 
 @Test func listeningShape() throws { try same(.listening, #"{"type":"listening"}"#) }
 @Test func levelShape() throws { try same(.level(0.42), #"{"type":"level","value":0.42}"#) }
 @Test func heardShape() throws { try same(.heard("what's happening in"), #"{"type":"heard","text":"what's happening in"}"#) }
-@Test func geminiShape() throws { try same(.thinking(claude: false, gemini: true), #"{"type":"thinking","claude":false,"gemini":true}"#) }
+@Test func whoAnswersShape() throws { try same(.thinking(claude: false, by: "Groq"), #"{"type":"thinking","claude":false,"by":"Groq"}"#) }
 @Test func thinkingShape() throws { try same(.thinking(claude: true), #"{"type":"thinking","claude":true}"#) }
 @Test func speakingShape() throws {
     let project = ProjectFact(folder: "/tmp/ledger-api", name: "ledger-api", branch: "main",

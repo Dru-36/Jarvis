@@ -1,4 +1,5 @@
 import AppKit
+import Deep
 import JarvisCore
 
 /// The small icon at the top of the screen. The menu is written anew each time it opens.
@@ -32,10 +33,14 @@ import JarvisCore
         menu.addItem(.separator())
         if let project = wiring.waitingProject { menu.addItem(Action("\(project) needs your approval…") { [wiring] in wiring.showWaiting() }) }
         if let project = wiring.runningTask { menu.addItem(Action("Stop the task in \(project)") { [wiring] in wiring.stopTask() }) }
+        if wiring.runsWorkflow { menu.addItem(Action("Stop the workflow") { [wiring] in wiring.stopWorkflow() }) }
 
         menu.addItem(submenu("What he can see", seen()))
         if wiring.hasNotes {
             menu.addItem(Action("Open your second brain") { [wiring] in Task { if let folder = await wiring.notesFolder() { NSWorkspace.shared.open(folder) } } })
+        }
+        if let folder = wiring.reports, FileManager.default.fileExists(atPath: folder.path) {
+            menu.addItem(Action("Open your reports") { NSWorkspace.shared.open(folder) })
         }
         menu.addItem(.separator())
         if !demo {
@@ -54,7 +59,15 @@ import JarvisCore
             choice(TalkKeys.name(key), on: wiring.settings.key == key) { $0.key = key }
         }))
         menu.addItem(submenu("What he calls you", names()))
-        if !demo { menu.addItem(submenu("Gemini, for general questions", gemini())) }
+        if !demo {
+            menu.addItem(submenu("Who judges a question", [
+                choice("Claude Opus (best)", on: wiring.settings.judge == .opus) { $0.judge = .opus },
+                choice("Claude Sonnet (about half the use)", on: wiring.settings.judge == .sonnet) { $0.judge = .sonnet },
+                choice("Only my plain rules", on: wiring.settings.judge == .rules) { $0.judge = .rules },
+                .separator(), text("Hard questions go to Opus, simple ones to a free model"),
+            ]))
+            menu.addItem(submenu("Free models, for simple questions", FreeService.allCases.map { submenu($0.name + (wiring.hasKey($0) ? wiring.on($0) ? "" : " (off)" : " (no key)"), free($0)) }))
+        }
         menu.addItem(.separator())
         menu.addItem(Action("Quit Jarvis") { NSApp.terminate(nil) })
     }
@@ -76,37 +89,57 @@ import JarvisCore
             + [.separator(), Action("Something else…") { [weak self] in self?.askName() }]
     }
 
-    private func gemini() -> [NSMenuItem] {
-        guard wiring.hasGeminiKey else {
-            return [text("Free answers from Google. Needs your own key"), Action("Add a key…") { [weak self] in self?.askKey() }]
+    private func free(_ service: FreeService) -> [NSMenuItem] {
+        let what = switch service {
+        case .groq: "Usually keeps nothing. May log for 30 days to fix faults, unless you switch that off there"
+        case .cloudflare: "Doesn't keep what you ask, and doesn't train on it"
+        case .gemini: "Google may read what goes there and use it"
         }
-        let byName = Action("Only when I say \u{201C}Ask Gemini\u{201D}") { [wiring] in wiring.change { $0.geminiByItself = false } }
-        let itself = Action("Also for clearly general questions") { [wiring] in wiring.change { $0.geminiByItself = true } }
-        byName.state = wiring.settings.geminiByItself ? .off : .on
-        itself.state = wiring.settings.geminiByItself ? .on : .off
-        return [byName, itself, .separator(), text("Google may read and use what goes there"), text("Your sessions and projects are never sent along"), .separator(),
-                Action("Change the key…") { [weak self] in self?.askKey() }, Action("Remove the key") { [wiring] in wiring.setGeminiKey(nil) }]
+        guard wiring.hasKey(service) else { return [text(what), text("Free with your own key. Don't add a card there"), Action("Add a key…") { [weak self] in self?.askKey(service) }] }
+        let itself = Action("Use it for simple questions") { [wiring] in
+            wiring.change { if wiring.on(service) { $0.freeOff.append(service.rawValue) } else { $0.freeOff.removeAll { $0 == service.rawValue } } }
+        }
+        itself.state = wiring.on(service) ? .on : .off
+        return [itself, text("\u{201C}Ask \(service.name)\u{201D} always works"), .separator(), text(what), text("Your sessions, projects and notes are never sent along"), .separator(),
+                Action("Change the key…") { [weak self] in self?.askKey(service) }, Action("Remove the key") { [wiring] in wiring.setKey(service, nil) }]
     }
 
-    private func askKey() {
+    private func askKey(_ service: FreeService) {
         let alert = NSAlert()
-        alert.messageText = "Your Gemini key"
-        alert.informativeText = "Create one in Google AI Studio, in a project without billing. It is kept in this Mac's Keychain."
+        alert.messageText = "Your \(service.name) key"
+        let safe = " Don't add a card there: then it can never cost anything. The key is kept in this Mac's Keychain."
+        alert.informativeText = switch service {
+        case .groq: "Create one at console.groq.com, under API Keys." + safe
+        case .cloudflare: "At dash.cloudflare.com, under Workers AI, choose the REST API. It shows your account ID and creates a token." + safe
+        case .gemini: "Create one in Google AI Studio, in a project without billing. The key is kept in this Mac's Keychain."
+        }
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
+        field.placeholderString = service == .cloudflare ? "Token" : "Key"
+        let account = NSTextField(frame: NSRect(x: 0, y: 32, width: 300, height: 24))
+        account.placeholderString = "Account ID"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: service == .cloudflare ? 56 : 24))
+        box.addSubview(field)
+        if service == .cloudflare { box.addSubview(account); account.nextKeyView = field }
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = service == .cloudflare ? account : field
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if let key = GeminiKey.tidy(field.stringValue) { return wiring.setGeminiKey(key) }
+        let trimmed = { (f: NSTextField) in f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
         let wrong = NSAlert()
-        wrong.messageText = "That doesn't look like a key"
-        wrong.informativeText = "Nothing was saved. Copy the whole key from Google AI Studio and try again."
+        if let key = service.tidy(service == .cloudflare ? trimmed(account) + ":" + trimmed(field) : field.stringValue) {
+            if wiring.setKey(service, key) { return }
+            wrong.messageText = "The Keychain didn't take the key"
+            wrong.informativeText = "Nothing was saved. Please try again."
+        } else {
+            wrong.messageText = "That doesn't look like a key"
+            wrong.informativeText = "Nothing was saved. Copy \(service == .cloudflare ? "the account ID and the whole token" : "the whole key") and try again."
+        }
         wrong.runModal()
     }
 
-    /// Without a menu of its own the app would not know Command-V in the two boxes above.
+    /// Without a menu of its own the app would not know Command-V in these boxes.
     static func allowPasting() {
         let main = NSMenu(), item = NSMenuItem(), edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")

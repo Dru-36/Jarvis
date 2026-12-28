@@ -2,11 +2,11 @@
 # tools/check-all.sh [quick]   every package's tests, then the finished app from a recorded question to his spoken answer.
 # Nothing is shown, nothing is heard, the microphone stays closed, and Claude is a stand-in: no real question is sent.
 # The whole path uses the real Jarvis.app (run tools/make-app.sh first) and his real voice, with made-up sessions.
-# Then tools/check-tasks.sh: a task with approvals. With the real Claude: tools/check-tasks.sh real
+# Then tools/check-tasks.sh: a task with approvals, and tools/check-workflow.sh: a workflow. With the real Claude: tools/check-tasks.sh real
 # "quick" leaves out the package tests. Takes about eight minutes, longer when his voice has to be built.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-jarvis="$(dirname "$(dirname "$here")")/Jarvis.app/Contents/MacOS/Jarvis"
+jarvis="${JARVIS_APP:-$(dirname "$(dirname "$here")")/Jarvis.app}/Contents/MacOS/Jarvis"
 work="$(mktemp -d "${TMPDIR:-/tmp}/jarvis-check-all.XXXXXX")"
 work="$(cd "$work" && pwd -P)"
 app_pid=""
@@ -44,9 +44,9 @@ report() {
   done
 }
 together() {   # two at a time with two build jobs each: never more than four
-  local p
-  for p in "$@"; do JARVIS_JOBS=2 one "$p" & done
-  wait
+  local p mine=()
+  for p in "$@"; do JARVIS_JOBS=2 one "$p" & mine+=($!); done
+  wait "${mine[@]}"       # not a bare "wait": caffeinate above only ends with this script
   report "$@"
 }
 alone() { JARVIS_JOBS=4 one "$1"; report "$1"; }
@@ -98,6 +98,13 @@ word = lambda t: json.dumps({"type": "stream_event", "event": {"type": "content_
 put(w + "/claude", f"""#!/bin/bash
 if [ "$1" = agents ]; then exec cat "{w}/agents.json"; fi
 IFS= read -r line || exit 0
+case "$*" in *"You sort what a person asked"*)      # the judge: he sees the question first, without any file
+  printf '%s\\n' "$PWD $* $line" >> "{w}/claude-judged"
+  cat <<'E'
+{word("DEEP")}
+{json.dumps({"type": "result", "is_error": False})}
+E
+  exit;; esac
 echo "$PWD" >> "{w}/claude-ran"
 printf '%s\\n' "$line" >> "{w}/claude-asked"
 cat <<'E'
@@ -218,6 +225,9 @@ asked = open(w + "/claude-asked").read().splitlines() if os.path.exists(w + "/cl
 check(len(asked) == 2 and "garden" in asked[1] and "yes" not in asked[1].lower().split("</facts>")[-1], f"Claude was asked twice: the idea without the yes, and the question after a pause of 2.5 seconds in the question ({len(asked)})")
 told = "".join(asked)
 check("faces north" in told and "for my mother" in told and "zebra" not in told, "Claude got the notes that fit, and nothing from the folder Private")
+judged = open(w + "/claude-judged").read() if os.path.exists(w + "/claude-judged") else ""
+check(judged.count("You sort what a person asked") == 2 and "--model claude-opus-5-6" in judged and "code/kite-shop" not in judged and "zebra" not in judged and "north" not in judged,
+      "the judge saw both questions first, without files or notes")
 ran = open(w + "/claude-ran").read().split() if asked else []
 check(ran[:1] == [w + "/code/kite-shop"] and len(ran) == 2 and "kite" not in ran[1], "Claude ran in the project's folder, but not for the idea")
 rest = next((i for i, e in enumerate(log) if e["what"] == "resting"), len(log))
@@ -249,6 +259,9 @@ if pgrep -f "$(dirname "$(dirname "$jarvis")")/Helpers/voicebox" >/dev/null; the
 echo "A task from start to end, also hidden:"
 "$here/check-tasks.sh" >"$work/tasks.txt" 2>&1 || bad=1
 grep -E '^(ok|FAIL)' "$work/tasks.txt"
+echo "A workflow from start to end, also hidden:"
+"$here/check-workflow.sh" >"$work/workflow.txt" 2>&1 || bad=1
+grep -E '^(ok|FAIL)' "$work/workflow.txt"
 
 if [ $bad = 0 ]; then echo "ALL CHECKS PASSED"; else echo "SOMETHING FAILED"; fi
 exit $bad

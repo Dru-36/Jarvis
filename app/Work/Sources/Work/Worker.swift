@@ -143,7 +143,7 @@ public actor Worker {
         let gateFile = place.appending(path: "gate.json"), settingsFile = place.appending(path: "settings.json")
         try write(["mcpServers": ["gate": ["command": gate.path, "args": [String](), "env": ["JARVIS_DESK": place.appending(path: "desk").path, "JARVIS_TOKEN": token]] as [String: Any]]], to: gateFile)
         guard let keys = Self.keyFiles(in: folder) else { throw WorkError.cannotStart }
-        try write(Self.settings(hidden: (hidden + [place]).map { RiskCheck.real($0.path) ?? $0.path }, claudeOwn: home, keys: keys), to: settingsFile)
+        try write(Self.settings(hidden: (hidden + [place]).map { RiskCheck.real($0.path) ?? $0.path }, claudeOwn: home, keys: keys, root: folder), to: settingsFile)
         let args = Self.arguments(model: model, id: id, resume: resume, gate: gateFile.path, settings: settingsFile.path, rules: Self.rules(home: home, folder: folder))
         desk.work(on: Desk.Job(folder: folder, project: project, token: token) { [kept] in kept.keep($0) } changedScript: { [kept] in kept.changedScript })
         let run: TaskRun
@@ -169,14 +169,19 @@ public actor Worker {
     }
 
     /// Commands run in Claude Code's sandbox. Key files, the notes and Jarvis's own files are closed to everything.
-    static func settings(hidden: [String], claudeOwn home: URL, keys: [String]) -> [String: Any] {
+    static func settings(hidden: [String], claudeOwn home: URL, keys: [String], root: String, readsOnly: Bool = false) -> [String: Any] {
         let own = [".claude/projects", ".claude/sessions", ".claude.json", "Library/Keychains"].map { home.appending(path: $0).path }
-        let closed = hidden.flatMap { ["Read(/\($0)/**)", "Edit(/\($0)/**)"] } + keys.flatMap { ["Read(/\($0))", "Edit(/\($0))"] }
+        // A rule is a pattern: in one for "app/[slug]/.env" the brackets would mean something else. "?" is any one sign.
+        func exact(_ path: String) -> String { String(path.map { #"\*?[]{}()!#,"#.contains($0) ? "?" : $0 }) }
+        // Also where nobody looks for key files one by one, such as in node_modules.
+        var names = [".env", "*.env", ".env.local", ".env.*.local", ".env.production", ".env.development", "*.pem", "*.key", "*.p12", "*.pfx", ".npmrc", ".netrc", ".git-credentials", "id_rsa", "id_ed25519", "id_ecdsa"]
+        if readsOnly { names += [".env.*", ".git/**", "credentials.json", "secrets.*", ".pypirc", ".aws/**", ".ssh/**"] }
+        let closed = (hidden.map { exact($0) + "/**" } + keys.map(exact) + names.map { "\(exact(root))/**/\($0)" }).flatMap { ["Read(/\($0))", "Edit(/\($0))"] }
         // Git has to read its settings, so the sandbox closes them only when a password is in there.
         let git = keys.filter { $0.hasSuffix("/.git/config") && FileManager.default.contents(atPath: $0).map { String(decoding: $0, as: UTF8.self).range(of: #"://[^/\s]*@|extraheader"#, options: .regularExpression) == nil } ?? true }
         let sealed = keys.filter { !git.contains($0) }
         return ["sandbox": ["enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": true,
-                            "filesystem": ["denyRead": hidden + sealed + own]] as [String: Any],
+                            "filesystem": ["denyRead": hidden + sealed + own + ["\(exact(root))/**/.env"]]] as [String: Any],
                 "permissions": ["deny": closed]]
     }
 

@@ -92,11 +92,12 @@ import WebKit
     }
 
     struct Thinks: Thinker {
-        func warmUp(folder: String?) async {}
-        func cancel() async {}
-        func answer(_ question: String, facts: String, folder: String?) async -> AsyncThrowingStream<String, Error> {
+        func warmUp(folder: String?, _ mind: Mind) async {}
+        func cancel(_ mind: Mind?) async {}
+        func answer(_ question: String, facts: String, folder: String?, _ mind: Mind) async -> AsyncThrowingStream<String, Error> {
             AsyncThrowingStream { out in
                 Task {
+                    if mind == .judge { out.yield("DEEP"); return out.finish() }
                     try? await Task.sleep(for: .milliseconds(1200))
                     out.yield("Five tries matched the limit already used for refunds, sir.")
                     out.yield("Nothing in the project explains it any further.")

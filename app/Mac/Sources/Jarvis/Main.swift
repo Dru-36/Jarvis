@@ -9,7 +9,8 @@ import Voice
 import Work
 
 extension Ears: Hearing {}
-extension GeminiAnswer: GeneralThinker {}
+extension FreeModels: FreeThinker {}
+extension LocalAnswer: LocalThinker {}
 extension Waker: Waking {}
 extension ProjectReader: ProjectSource {}
 extension Worker: Working {}
@@ -22,17 +23,31 @@ extension Worker {
     }
 }
 
+extension Researcher: Researching {
+    static func his(claude: URL?, home: URL, place: URL, notes: URL?) -> Researcher {
+        let gate = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Helpers/jarvis-gate")
+        return Researcher(claude: claude, gate: gate, place: place, reports: home.appending(path: "Jarvis Reports"), home: home, hidden: [notes].compactMap { $0 })
+    }
+}
+
 /// Claude's answers. A project folder that has gone is left out, or his process could not start.
 struct ClaudeThinker: Thinker {
-    let deep: DeepAnswer
+    private let minds: [Mind: DeepAnswer]
     var notes: URL?         // the owner's second brain
-    func warmUp(folder: String?) async {
-        if let folder, there(folder) == nil { return }
-        await deep.warmUp(folder: folder)
+    init(claude: URL?, address: String?, judge: Settings.Judge, notes: URL?) {
+        minds = [.quick: DeepAnswer(claude: claude, model: "claude-haiku-5-5", address: address), .deep: DeepAnswer(claude: claude, model: "claude-opus-5-6", address: address),
+                 .judge: DeepAnswer(claude: claude, model: judge == .sonnet ? "claude-sonnet-5-6" : "claude-opus-5-6", address: address, judges: true)]
+        self.notes = notes
     }
-    func cancel() async { await deep.cancel() }
-    func answer(_ question: String, facts: String, folder: String?) async -> AsyncThrowingStream<String, Error> {
-        await deep.answer(question, facts: facts, folder: folder.flatMap(there))
+    func warmUp(folder: String?, _ mind: Mind) async {
+        if let folder, there(folder) == nil { return }
+        await minds[mind]!.warmUp(folder: folder)
+    }
+    func cancel(_ mind: Mind?) async {
+        await withTaskGroup { group in for (one, deep) in minds where mind == nil || mind == one { group.addTask { await deep.cancel() } } }
+    }
+    func answer(_ question: String, facts: String, folder: String?, _ mind: Mind) async -> AsyncThrowingStream<String, Error> {
+        await minds[mind]!.answer(question, facts: facts, folder: folder.flatMap(there))
     }
     private func there(_ folder: String) -> String? { FileManager.default.fileExists(atPath: folder) && !Self.holds(folder, notes) ? folder : nil }
 
@@ -59,6 +74,23 @@ struct ClaudeSessions: SessionSource {
         catch { throw SessionsProblem.unreadable }
     }
     func updates() async -> AsyncStream<[SessionFact]> { await watcher.updates() }
+}
+
+/// Whether this Mac has an address on any network. It only asks macOS, and sends nothing.
+enum Connection {
+    static var isThere: Bool {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return true }
+        defer { freeifaddrs(first) }
+        return sequence(first: first, next: { $0?.pointee.ifa_next }).contains { one in
+            guard let one = one?.pointee, let address = one.ifa_addr, Int32(one.ifa_flags) & IFF_LOOPBACK == 0, Int32(one.ifa_flags) & IFF_UP != 0 else { return false }
+            switch Int32(address.pointee.sa_family) {
+            case AF_INET: return address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) >> 16 } != 0xA9FE      // one that nobody gave out
+            case AF_INET6: return address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr.__u6_addr.__u6_addr8.0 } & 0xE0 == 0x20         // the world's
+            default: return false
+            }
+        }
+    }
 }
 
 @main @MainActor final class Main: NSObject, NSApplicationDelegate {
@@ -103,16 +135,20 @@ struct ClaudeSessions: SessionSource {
             display: window, sound: Player(),
             store: Demo.on ? Demo.Store() : SavedSettings(),
             makeKey: { () -> any HotKey in Demo.hidden ? Demo.NoKey() : TalkKey() },
-            makeThinker: { address -> any Thinker in
+            makeThinker: { address, judge -> any Thinker in
                 if Demo.on { return Demo.Thinks() }
-                return ClaudeThinker(deep: DeepAnswer(claude: claude, address: address), notes: notes?.folder)
+                return ClaudeThinker(claude: claude, address: address, judge: judge, notes: notes?.folder)
             },
             makeSpeaker: { voice -> any Speaker in
                 let client = VoiceClient(program: program, profile: resources.appending(path: "voice.sb"), files: files,
                                          list: list, own: support.appending(path: "voice-home"), voice: voice)
                 return Demo.on ? Demo.time(client) : client
-            }, geminiKey: Demo.on ? nil : GeminiKey(), notes: notes,
-            worker: Demo.on ? nil : Worker.his(claude: claude, home: home, place: support.appending(path: "tasks"), notes: notes?.folder), ownerIsHeard: { !Demo.on && OtherApps.hearTheOwner() }))
+            }, keys: Demo.on ? [:] : Dictionary(uniqueKeysWithValues: FreeService.allCases.map { ($0, FreeKey(service: $0)) }),
+            free: Demo.on ? nil : FreeModels(file: support.appending(path: "free-models.json")), local: Demo.on ? nil : LocalAnswer(),
+            online: { Connection.isThere }, notes: notes,
+            worker: Demo.on ? nil : Worker.his(claude: claude, home: home, place: support.appending(path: "tasks"), notes: notes?.folder),
+            researcher: Demo.on ? nil : Researcher.his(claude: claude, home: home, place: support.appending(path: "workflows"), notes: notes?.folder),
+            open: { if !NSWorkspace.shared.open($0) { NSWorkspace.shared.activateFileViewerSelecting([$0]) } }, ownerIsHeard: { !Demo.on && OtherApps.hearTheOwner() }))
         if !hidden { MenuBar.allowPasting() }
         if !hidden { menu = MenuBar(wiring: wiring, voices: Voices.offered(files: files, list: list), demo: Demo.on) }
         wiring.start()
@@ -137,9 +173,9 @@ struct ClaudeSessions: SessionSource {
             sessions: CheckedSessions(main: madeUp ?? real, also: madeUp != nil && check.readRealListToo == true ? real : nil),
             projects: ProjectReader(), display: display, sound: heard, store: UnsavedSettings(),
             makeKey: { Demo.NoKey() },
-            makeThinker: { address in
+            makeThinker: { address, judge in
                 let program = check.thinker.map { URL(filePath: $0) } ?? claude
-                return CheckedThinker(real: ClaudeThinker(deep: DeepAnswer(claude: program, address: address), notes: notes?.folder), log: log)
+                return CheckedThinker(real: ClaudeThinker(claude: program, address: address, judge: judge, notes: notes?.folder), log: log)
             },
             makeSpeaker: { voice in
                 CheckedSpeaker(client: VoiceClient(program: program, profile: resources.appending(path: "voice.sb"),
@@ -147,7 +183,9 @@ struct ClaudeSessions: SessionSource {
                                                    own: support.appending(path: "voice-home"), voice: voice), log: log)
             }, notes: notes, worker: check.worker.flatMap { claude in check.home.map { home in
                 Worker.his(claude: URL(filePath: claude), home: URL(filePath: home), place: URL(filePath: home).appending(path: "tasks"), notes: notes?.folder)
-            } }))
+            } }, researcher: check.worker.flatMap { claude in check.home.map { home in
+                Researcher.his(claude: URL(filePath: claude), home: URL(filePath: home), place: URL(filePath: home).appending(path: "workflows"), notes: notes?.folder)
+            } }, open: { log.note("opened", ["file": $0.path]) }))
         wiring.start()
         listenForTheSystem()
         check.run(wiring, window, display, heard, sound, log)

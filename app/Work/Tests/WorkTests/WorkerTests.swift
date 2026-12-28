@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 @testable import Work
 
-private let gate = Bundle.allBundles.map { $0.bundleURL.deletingLastPathComponent().appending(path: "jarvis-gate") }
+let gateProgram = Bundle.allBundles.map { $0.bundleURL.deletingLastPathComponent().appending(path: "jarvis-gate") }
     .first { FileManager.default.isExecutableFile(atPath: $0.path) } ?? URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../.build/debug/jarvis-gate").standardized
 
 final class Seen: Sendable {
@@ -62,7 +62,7 @@ private struct Rig {
         let home = at.base.appending(path: "home")
         try FileManager.default.createDirectory(at: home.appending(path: ".claude"), withIntermediateDirectories: true)
         try "Never commit.".write(to: home.appending(path: ".claude/CLAUDE.md"), atomically: true, encoding: .utf8)
-        worker = Worker(claude: claude, gate: gate, place: at.base.appending(path: "t"), home: home, hidden: hidden.map { [at] in at.base.appending(path: $0) }, patience: patience, halfHour: halfHour)
+        worker = Worker(claude: claude, gate: gateProgram, place: at.base.appending(path: "t"), home: home, hidden: hidden.map { [at] in at.base.appending(path: $0) }, patience: patience, halfHour: halfHour)
         seen = Seen(worker.events)
     }
     func start(_ text: String = "Fix it") async throws { try await worker.start(text, folder: at.project, project: "kite-shop") }
@@ -246,7 +246,7 @@ private struct Rig {
         let place = at.base.appending(path: "t")
         func program(_ mark: String) throws -> Process {
             let p = Process()
-            p.executableURL = gate
+            p.executableURL = gateProgram
             p.environment = ["JARVIS_TASK": mark, "JARVIS_DESK": "/nowhere", "JARVIS_TOKEN": "x"]
             p.standardInput = Pipe()
             try p.run()
@@ -256,7 +256,7 @@ private struct Rig {
         defer { other.terminate() }
         usleep(300_000)
         #expect(left.isRunning && other.isRunning)
-        _ = Worker(claude: nil, gate: gate, place: place, home: at.base, hidden: [], own: [])
+        _ = Worker(claude: nil, gate: gateProgram, place: place, home: at.base, hidden: [], own: [])
         for _ in 0..<100 where left.isRunning { usleep(10_000) }
         #expect(!left.isRunning && other.isRunning)
     }
@@ -274,7 +274,7 @@ private struct Rig {
     @Test func withoutHisDeskTheGateSaysNo() async throws {
         let ask = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"approve","arguments":{"tool_name":"Bash","input":{"command":"ls"}}}}"# + "\n"
         let process = Process(), input = Pipe(), output = Pipe()
-        process.executableURL = gate
+        process.executableURL = gateProgram
         process.environment = ["JARVIS_DESK": "/nowhere/desk", "JARVIS_TOKEN": "x"]
         (process.standardInput, process.standardOutput) = (input, output)
         try process.run()
@@ -295,7 +295,7 @@ private struct Rig {
             #expect(args.firstIndex(of: pair[0]).map { args[$0 + 1] } == pair[1])
         }
         #expect(args.contains("--strict-mcp-config") && args[args.firstIndex(of: "--append-system-prompt")! + 1].contains("Never commit."))
-        let s = Worker.settings(hidden: ["/n"], claudeOwn: URL(filePath: "/h"), keys: Worker.keyFiles(in: rig.at.project)!)
+        let s = Worker.settings(hidden: ["/n"], claudeOwn: URL(filePath: "/h"), keys: Worker.keyFiles(in: rig.at.project)!, root: rig.at.project)
         let deny = (s["permissions"] as! [String: Any])["deny"] as! [String], box = s["sandbox"] as! [String: Any]
         #expect(deny.contains("Read(//n/**)") && deny.contains("Edit(//n/**)") && deny.contains("Read(/\(rig.at.project)/.env)"))
         #expect(box["enabled"] as? Bool == true && box["failIfUnavailable"] as? Bool == true && box["autoAllowBashIfSandboxed"] as? Bool == false)
@@ -306,7 +306,7 @@ private struct Rig {
         let at = try Place(); defer { at.clean() }
         let home = at.base
         for f in ["Second Brain/Private", "jarvis/Jarvis.app", ".claude", "Library", "code/shop"] { try FileManager.default.createDirectory(at: home.appending(path: f), withIntermediateDirectories: true) }
-        let worker = Worker(claude: nil, gate: gate, place: home.appending(path: "Library/x"), home: home, hidden: [home.appending(path: "Second Brain")], own: [home.appending(path: "jarvis/Jarvis.app")])
+        let worker = Worker(claude: nil, gate: gateProgram, place: home.appending(path: "Library/x"), home: home, hidden: [home.appending(path: "Second Brain")], own: [home.appending(path: "jarvis/Jarvis.app")])
         for bad in ["", "/Second Brain", "/Second Brain/Private", "/jarvis", "/jarvis/Jarvis.app", "/.claude", "/Library", "/nowhere", "/SECOND BRAIN"] { #expect(!worker.mayWork(in: home.path + bad), "\(bad)") }
         #expect(!worker.mayWork(in: "/") && !worker.mayWork(in: home.deletingLastPathComponent().path))
         #expect(worker.mayWork(in: home.path + "/code/shop") && worker.mayWork(in: at.project))

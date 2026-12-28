@@ -131,7 +131,7 @@ public enum RiskCheck {
     public static func isKey(_ name: String) -> Bool {
         let name = folded(name)
         if name.hasPrefix(".env") { return ![".env.example", ".env.sample", ".env.template"].contains(name) }
-        return [".pem", ".key", ".p12", ".pfx"].contains { name.hasSuffix($0) }
+        return [".env", ".pem", ".key", ".p12", ".pfx"].contains { name.hasSuffix($0) }
             || ["id_rsa", "id_ed25519", "id_ecdsa", ".npmrc", ".netrc", ".pypirc", "credentials.json", ".git-credentials", "secrets.yml", "secrets.yaml", "secrets.json"].contains(name)
     }
 

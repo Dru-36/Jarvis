@@ -1,11 +1,16 @@
 #!/bin/bash
-# tools/make-app.sh   builds Jarvis.app next to the app folder. Quit Jarvis first.
+# tools/make-app.sh [path]   builds Jarvis.app next to the app folder, or at another path to try it. Quit Jarvis first.
 # macOS asks for the microphone again after every new build, because the signature is a local one.
 set -euo pipefail
 app="$(cd "$(dirname "$0")/.." && pwd)"
-target="$(dirname "$app")/Jarvis.app"
+target="${1:-$(dirname "$app")/Jarvis.app}"
 build="$app/Mac/.build"
 if pgrep -f "$target/Contents/MacOS/Jarvis" >/dev/null; then echo "Jarvis is running. Quit it first." >&2; exit 1; fi
+
+# The page runs only a script with the right fingerprint, so one that was changed by hand would stay dead.
+page="$(mktemp)"; /usr/bin/python3 "$app/Display/build.py" "$page" >/dev/null
+if ! cmp -s "$page" "$app/Display/display.html"; then rm -f "$page"; echo "display.html isn't what its sources make. Run Display/build.py" >&2; exit 1; fi
+rm -f "$page"
 
 swift build -j 4 --package-path "$app/Mac" -c release --product Jarvis
 # His voice is its own program, built in our folder so that the Voice package stays untouched.

@@ -165,9 +165,9 @@ def behaviour():
             time.sleep(.5)
             check(c.run(mark) == claude, f"the Claude mark is {'shown' if claude else 'hidden'} when claude is {str(claude).lower()} ({name})")
 
-        send(c, {"type": "thinking", "claude": False, "gemini": True})
+        send(c, {"type": "thinking", "claude": False, "by": "Groq"})
         time.sleep(.5)
-        check(c.run(mark) and c.run("return document.querySelector('.mark').textContent") == "From Gemini", "an answer from Gemini says so, and not Claude")
+        check(c.run(mark) and c.run("return document.querySelector('.mark').textContent") == "From Groq", "an answer from Groq says so, and not Claude")
         for claude in (True, False):
             send(c, M["listening"])
             time.sleep(.3)

@@ -8,11 +8,11 @@ final class TaskRun: Sendable {
     private struct State { var stopped = false; var ended = false; var waiting: [CheckedContinuation<Void, Never>] = [] }
     private let state = Mutex(State())
 
-    init(_ program: URL, _ args: [String], folder: String, input: String, mark: String, tell: @escaping @Sendable (Event) -> Void) throws {
+    init(_ program: URL, _ args: [String], folder: String, input: String, mark: String, extra: [String: String] = [:], tell: @escaping @Sendable (Event) -> Void) throws {
         let process = Process()
         process.executableURL = program
         process.arguments = args
-        process.environment = Self.environment.merging([Self.markName: mark]) { $1 }
+        process.environment = Self.environment.merging(extra) { $1 }.merging([Self.markName: mark]) { $1 }
         process.currentDirectoryURL = URL(filePath: folder, directoryHint: .isDirectory)
         let inPipe = Pipe(), outPipe = Pipe()
         process.standardInput = inPipe

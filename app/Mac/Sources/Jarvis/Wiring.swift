@@ -21,15 +21,27 @@ protocol Waking: Sendable {
     func stop() async           // also closes sound that it handed on and nobody took
 }
 
+/// Which Claude: the small quick one, the best one, or the one that sorts the question first and answers only a hard one.
+enum Mind: Sendable, CaseIterable { case quick, deep, judge }
+
 protocol Thinker: Sendable {
-    func warmUp(folder: String?) async
-    func cancel() async
-    func answer(_ question: String, facts: String, folder: String?) async -> AsyncThrowingStream<String, Error>
+    func warmUp(folder: String?, _ mind: Mind) async
+    func cancel(_ mind: Mind?) async        // nil: all of them
+    func answer(_ question: String, facts: String, folder: String?, _ mind: Mind) async -> AsyncThrowingStream<String, Error>
 }
 
-/// Google's Gemini, for general questions only.
-protocol GeneralThinker: Sendable {
-    func answer(_ question: String, earlier: [GeminiAnswer.Exchange], strong: Bool) -> AsyncThrowingStream<String, Error>
+/// The free models, for general questions only.
+protocol FreeThinker: Sendable {
+    func answer(_ question: String, earlier: [Deep.Exchange], only: FreeService?, strong: Bool, address: String?, services: [FreeService],
+                key: @escaping @Sendable (FreeService) async -> String?) -> AsyncThrowingStream<FreePart, Error>
+    func states(_ services: [FreeService]) async -> [FreeState]
+    func renewed(_ service: FreeService) async
+}
+
+/// The small model on this Mac.
+protocol LocalThinker: Sendable {
+    var isThere: Bool { get }
+    func answer(_ question: String, address: String?) -> AsyncThrowingStream<String, Error>
 }
 
 protocol KeyKeeper: Sendable {
@@ -64,6 +76,16 @@ protocol Working: Sendable {
     var canUndo: String? { get async }
 }
 
+/// Jobs of several steps that change nothing. The owner approves the whole plan.
+protocol Researching: Sendable {
+    var events: AsyncStream<FlowEvent> { get }
+    var folder: URL { get }
+    func plan(_ said: String, project: (name: String, folder: String)?) async throws -> FlowPlan
+    func start(_ plan: FlowPlan, explain: (@Sendable (String) async -> String?)?) async throws
+    func stop() async
+    var isBusy: Bool { get async }
+}
+
 @MainActor protocol Display: AnyObject {
     var onEscape: (() -> Void)? { get set }
     var onStop: (() -> Void)? { get set }       // Space, or a click on his words
@@ -96,12 +118,16 @@ protocol Working: Sendable {
     var sound: any Sound
     var store: any SettingsStore
     var makeKey: () -> any HotKey
-    var makeThinker: (_ address: String?) -> any Thinker
+    var makeThinker: (_ address: String?, _ judge: Settings.Judge) -> any Thinker
     var makeSpeaker: (_ voice: String) -> any Speaker
-    var geminiKey: (any KeyKeeper)?
-    var makeGemini: (_ key: String, _ address: String?) -> any GeneralThinker = { GeminiAnswer(key: $0, address: $1) }
+    var keys: [FreeService: any KeyKeeper] = [:]
+    var free: (any FreeThinker)?
+    var local: (any LocalThinker)?
+    var online: () -> Bool = { true }
     var notes: Notebook?                    // his memory; without it he has none
     var worker: (any Working)?              // tasks; without it he only looks
+    var researcher: (any Researching)?      // workflows
+    var open: (URL) -> Void = { _ in }      // shows a finished page
     var ownerIsHeard: () -> Bool = { false }            // a call or dictation in another app: no moment to speak
     var now: () -> Date = { Date() }
     var askAgain = Duration.seconds(5)      // while a session has only just begun to wait
@@ -112,6 +138,7 @@ protocol Working: Sendable {
     var patience = Duration.seconds(60)     // quiet before he leaves
     var decision = Duration.seconds(20)     // quiet after he has asked for an approval; the request stays on the display
     var seen = Duration.milliseconds(700)   // how long a decision by click stays on the display
+    var verdict = Duration.seconds(4)       // for the judge's first sentence; then the quick Claude answers
     var falseAlarm = Duration.seconds(8)    // the same when "Hey Jarvis" brought him and nothing has been asked
 }
 
@@ -156,10 +183,13 @@ protocol Working: Sendable {
     private var exchangeTurn: Int?                  // the turn the newest exchange belongs to
     private var lastSession: String?
 
-    private var geminiKey: String?                  // read when it is first needed
-    private var geminiTalk: [GeminiAnswer.Exchange] = []    // the last three that went there; all of it that Gemini is told again
-    private var geminiLast = false                  // the last answer came from there
-    private var geminiProblem: String?
+    private var freeKeys: [FreeService: String] = [:]       // each read when it is first needed
+    private var freeTalk: [Deep.Exchange] = []           // the last three that went to a free model; all of it that the next one is told again
+    private var freeLast = false                    // the last answer came from there
+    private var keyProblems: Set<FreeService> = []  // macOS wouldn't hand it over
+    private var toldNoneLeft = false                // "The free models are done for today" is said once
+    private var claudeUsedUp = false
+    private var answersBy: [String: Int] = [:]      // since he started
 
     private var asksToForget = false                // "Shall I take it out?" waits for yes or no
 
@@ -172,11 +202,19 @@ protocol Working: Sendable {
     private var hand: String?                       // the request for which the talk key was pressed
     private var shows = 0                           // how often he has asked
     private var cameToAsk = false                   // nobody had called him, so he goes again after the answer
-    private enum Offer { case start(ApprovalRequest, folder: String), which(String, only: SessionFact?), undo }
+    private enum Offer { case start(ApprovalRequest, folder: String), which(String, only: SessionFact?), undo, flow(ApprovalRequest, FlowPlan, free: String?), page(URL), free(String) }
     private var offer: Offer? { didSet { if offer == nil { offered = nil } } }
     private var offered: String?                    // the words that made the offer. Any others end it
+    private var offerTurn: Int?                     // it is still to be said in this turn, after other sentences
     private var quietly = false                     // the owner said nothing, so what waits stays on the display
     private var taskNews: [Reply] = []              // for when the owner is back
+
+    // A workflow. On the display it is one of the sessions, but no question for Claude is ever about it.
+    private var flow: SessionFact?
+    private var flowStarts = false                  // after the yes, while macOS may still ask for a key
+    private var flowStopped = false                 // and the owner has changed their mind meanwhile
+    private var lastPage: URL?
+    private var shown: [SessionFact] { sessions + [flow].compactMap { $0 } }
 
     private var announcer = Announcer()
     private var news: [String] = []                 // his own, so that they don't bring the sphere
@@ -201,7 +239,7 @@ protocol Working: Sendable {
         self.parts = parts
         settings = parts.store.load()
         conversation = Conversation(address: settings.address, greeting: .random(in: 0..<4))
-        thinker = parts.makeThinker(settings.address)
+        thinker = parts.makeThinker(settings.address, settings.judge)
         speaker = parts.makeSpeaker(settings.voice)
         parts.sound.muted = settings.muted
     }
@@ -211,6 +249,7 @@ protocol Working: Sendable {
         parts.display.onStop = { [weak self] in self?.on(.yourTurn) }
         parts.display.onClick = { [weak self] in self?.clicked(approve: $0, id: $1) }
         if let worker = parts.worker { Task { [weak self] in for await event in worker.events { self?.worked(event) } } }
+        if let researcher = parts.researcher { Task { [weak self] in for await event in researcher.events { self?.flowed(event) } } }
         renewKey()
         look()
         prepareVoice()
@@ -224,7 +263,7 @@ protocol Working: Sendable {
         case .unreadable: "I can't read your sessions just now"
         case nil: nil
         }
-        return [keyProblem, microphoneProblem, sessionsProblem, voiceProblem, geminiProblem].compactMap { $0 }
+        return [keyProblem, microphoneProblem, sessionsProblem, voiceProblem].compactMap { $0 } + keyProblems.sorted { $0.rawValue < $1.rawValue }.map { "I may not read the \($0.name) key. Ask again and choose Allow" }
     }
 
     // MARK: Settings
@@ -242,10 +281,8 @@ protocol Working: Sendable {
             speaker = parts.makeSpeaker(new.voice)
             prepareVoice()
         }
-        if new.address != old.address {
-            conversation.address = new.address
-            thinker = parts.makeThinker(new.address)
-        }
+        if new.address != old.address { conversation.address = new.address }
+        if new.address != old.address || new.judge != old.judge { thinker = parts.makeThinker(new.address, new.judge) }
         waitToBeCalled()
     }
 
@@ -384,6 +421,7 @@ protocol Working: Sendable {
         watching?.cancel()
         talkKey = nil
         await parts.worker?.shutDown()
+        await parts.researcher?.stop()
         let done = [earJobs.add {}, claudeJobs.add {}]
         for job in done { await job.value }
     }
@@ -424,7 +462,7 @@ protocol Working: Sendable {
         let all = listed.filter { $0.id != task?.id } + [task].compactMap { $0 }
         guard all != sessions else { return }
         sessions = all
-        parts.display.send(.sessions(all))
+        parts.display.send(.sessions(shown))
     }
 
     // MARK: News
@@ -475,7 +513,7 @@ protocol Working: Sendable {
         switch effect {
         case .appear:
             parts.display.appear()
-            parts.display.send(.sessions(sessions))
+            parts.display.send(.sessions(shown))
             parts.display.send(.thinking(claude: false))
         case .leave:
             if quietly, let id = onScreen?.id, pending.contains(where: { $0.request.id == id }) { break }     // it stays until it is decided
@@ -498,7 +536,7 @@ protocol Working: Sendable {
         case .cancelThinking:
             thinking?.cancel()
             thinking = nil
-            claudeJobs.add { [unowned self] in await thinker.cancel() }
+            claudeJobs.add { [unowned self] in await thinker.cancel(nil) }
         case .think(let text, let turn):
             called = false
             thinking = Task { await think(text, turn: turn) }
@@ -513,7 +551,7 @@ protocol Working: Sendable {
             next = reply                // sent when the sound starts
         case .show(.listening):
             parts.display.appear()
-            parts.display.send(.sessions(sessions))
+            parts.display.send(.sessions(shown))
             parts.display.send(.listening)
         case .show(let message):
             parts.display.send(message)
@@ -608,6 +646,10 @@ protocol Working: Sendable {
             if case .which? = offer, Understand.project(in: text, sessions: sessions) != nil { return parts.simplePause }
             if offer != nil, isAnswer(text) != nil { return parts.pause }
         }
+        if parts.researcher != nil, let order = FlowOrder.find(text) {
+            if case .start = order { return parts.questionPause }
+            return parts.simplePause
+        }
         if asksToForget, Order.isYes(text) != nil { return parts.pause }
         if parts.notes != nil, let order = Order.find(text) {
             switch order {
@@ -636,7 +678,7 @@ protocol Working: Sendable {
     private func waitForWords(_ mine: Recording) {
         waiting?.cancel()
         waiting = Task {
-            try? await Task.sleep(for: !mine.said.isEmpty && !conversation.reminded ? parts.offer : asking != nil ? parts.decision : called && !conversation.reminded ? parts.falseAlarm : parts.patience)
+            try? await Task.sleep(for: !mine.said.isEmpty && !conversation.reminded ? parts.offer : asking != nil || offersPage ? parts.decision : called && !conversation.reminded ? parts.falseAlarm : parts.patience)
             if !Task.isCancelled, recording === mine, conversation.mode == .listening {
                 if parts.notes != nil, case .note? = Order.find(mine.text) { conversation.offer = "Shall I write that down" } else { conversation.offer = Conversation.usualOffer }
                 on(.quiet)
@@ -670,7 +712,10 @@ protocol Working: Sendable {
     // MARK: Thinking
 
     private func warmUp(_ folder: String?) {
-        claudeJobs.add { [unowned self] in await thinker.warmUp(folder: folder) }
+        claudeJobs.add { [unowned self] in
+            if folder == nil, settings.judge != .rules { await thinker.warmUp(folder: nil, .judge) }
+            await thinker.warmUp(folder: folder, .quick)
+        }
     }
 
     /// Starts Claude in the project's folder while the owner is still talking, as soon as his words so far
@@ -697,11 +742,13 @@ protocol Working: Sendable {
 
         if await decided(text, turn: turn) { return }
         guard turn == conversation.turn else { return }
+        if await workflow(text, turn: turn) { return }
+        guard turn == conversation.turn else { return }
         // Whatever this turn brings, what still waits is read out again after it.
         if let first = pending.first, question != .stop { present(first) }
 
         if let answer = await askNotes(text) {
-            geminiLast = false
+            freeLast = false
             guard turn == conversation.turn else { return }
             if exchangeTurn == turn, !exchanges.isEmpty { exchanges[exchanges.count - 1].hidden = answer.hidden }
             asksToForget = answer.asks
@@ -709,23 +756,21 @@ protocol Working: Sendable {
             return reply("", turn)
         }
 
-        // By name always; by himself only what is no question for him or about a session.
-        var mayBeGeneral = false
-        if case .ask(_, nil) = question { mayBeGeneral = true }
-        let follows = geminiLast
-        geminiLast = false
-        if let keeper = parts.geminiKey, let general = General.find(text, sessions: sessions, itself: settings.geminiByItself && mayBeGeneral && keeper.isThere, follows: follows) {
-            guard keeper.isThere else {
-                return reply("I have no key for Gemini yet\(settings.address.map { ", \($0)" } ?? ""). You can add one in my menu.", turn)
+        let followsFree = freeLast
+        freeLast = false
+        let named = General.named(text)
+        if let named, let service = FreeService(rawValue: named.who.rawValue) {
+            guard parts.keys[service]?.isThere == true else {
+                return reply("I have no key for \(service.name) yet\(settings.address.map { ", \($0)" } ?? ""). You can add one in my menu.", turn)
             }
-            if await askGemini(general, follows: follows, turn: turn) { return }
+            if await askFree(named.question, follows: followsFree, only: service, strong: named.strong, turn: turn) { return }
             guard turn == conversation.turn else { return }
+            return await askClaude(named.question, about: nil, project: nil, .quick, turn: turn)
         }
         var about: String?, project: ProjectFact?
 
         switch question {
         case .work(_, let id):
-            geminiLast = false
             return await propose(text, session: id.flatMap { id in sessions.first { $0.id == id } }, turn: turn)
         case .overview, .needsMe:
             if let problem { return reply(cannotSee(problem), turn) }
@@ -736,9 +781,7 @@ protocol Working: Sendable {
             about = id
             project = await read(id, atMost: .seconds(5))
         case .ask(_, let id):
-            about = id
-            if let id, let folder = sessions.first(where: { $0.id == id })?.folder { warmUp(folder) }   // while git is read
-            if let id { project = await read(id, atMost: .seconds(1)) }
+            return await route(text, about: id, named: named, followsFree: followsFree, turn: turn)
         case .approve, .refuse:
             if !pending.isEmpty { return reply("", turn) }        // read out again, and then it counts
         case .stop:
@@ -749,8 +792,138 @@ protocol Working: Sendable {
         if let ready = Answer.reply(question, sessions: sessions, project: project, now: Date(), style: style) {
             on(.reply(ready, turn: turn, last: true))
         } else {
-            await askClaude(text, about: about, project: project, turn: turn)
+            await askClaude(text, about: about, project: project, .quick, turn: turn)
         }
+    }
+
+    // MARK: Which model
+
+    /// The plain rules first, then the judge. A question goes to a free model only if the rules find nothing of the owner's in it.
+    private func route(_ text: String, about: String?, named: General?, followsFree: Bool, turn: Int) async {
+        // "Think harder" and "Ask Claude" mean the best one, and the first may mean the last question.
+        let harder = General.harder(text)
+        if named?.who == .claude || harder != nil {
+            var (question, about) = (named?.question ?? harder ?? text, about)
+            if question.isEmpty {
+                guard let last = exchanges.dropLast().last(where: { !$0.asked.isEmpty && General.harder($0.asked) == nil }) else { return await askClaude(text, about: about, project: nil, .deep, turn: turn) }
+                (question, about) = (last.asked, about ?? lastSession)
+            }
+            return await askClaude(question, about: about, project: await facts(for: about), .deep, turn: turn)
+        }
+
+        let general = about == nil && General.isGeneral(text, sessions: sessions, follows: followsFree)
+        if about == nil, General.isSimple(text, sessions: sessions) || general && followsFree {
+            if await askFree(text, follows: followsFree, turn: turn) { return }
+            guard turn == conversation.turn else { return }
+            return await askClaude(text, about: nil, project: nil, .quick, general: true, turn: turn)
+        }
+        guard settings.judge != .rules, parts.online() else {
+            return await askClaude(text, about: about, project: await facts(for: about), .quick, general: general, turn: turn)
+        }
+
+        parts.display.send(.thinking(claude: true))
+        // While Claude judges, the project is read, and the best Claude starts in case it is needed.
+        let folder = sessions.first { $0.id == about }?.folder
+        if folder != nil { warmUp(folder) }
+        claudeJobs.add { [unowned self] in if turn == conversation.turn { await thinker.warmUp(folder: folder, .deep) } }
+        async let reading = facts(for: about)
+        let judged = await judge(text, about: about, turn: turn)
+        let project = await reading
+        guard turn == conversation.turn else { return }
+        switch judged {
+        case .answered:
+            return
+        case .usedUp(let back):
+            return await withoutClaude(text, about: about, general: general, usedUp: true, back: back, turn: turn)
+        case .verdict(.simple) where general:
+            if await askFree(text, follows: false, turn: turn) { return }
+            guard turn == conversation.turn else { return }
+        case .verdict(.live) where about == nil:
+            if await proposeFlow("Look this up on the web: \(text)", turn, lead: self.named("That changes too often for my memory") + " I can look it up.") { return }
+            guard turn == conversation.turn else { return }
+        case .verdict(.steps):
+            if await proposeFlow(text, turn, lead: self.named("That's a job of several steps")) { return }
+            guard turn == conversation.turn else { return }
+        case .verdict(.deep), .hard:
+            return await askClaude(text, about: about, project: project, .deep, turn: turn)
+        case .verdict, .nothing:
+            break
+        }
+        await askClaude(text, about: about, project: project, .quick, general: general, turn: turn)
+    }
+
+    private func facts(for id: String?) async -> ProjectFact? {
+        guard let id else { return nil }
+        return await read(id, atMost: .seconds(1))
+    }
+
+    private enum Judged { case verdict(Verdict), answered, hard, usedUp(Date?), nothing }
+
+    /// One word, or for a hard question about the world the answer itself, which is spoken as it comes.
+    private func judge(_ text: String, about: String?, turn: Int) async -> Judged {
+        var told = "Projects: " + (Set(sessions.map { $0.project.replacingOccurrences(of: "[-_]", with: " ", options: .regularExpression) }).sorted().prefix(30).joined(separator: ", "))
+        if let last = exchanges.dropLast().last, !last.hidden, !last.answered.isEmpty { told += "\nJust before they asked \(Self.quoted(last.asked)), and you said \(Self.quoted(last.answered))" }
+        var stream: AsyncThrowingStream<String, Error>?
+        await claudeJobs.add { [unowned self] in
+            guard turn == conversation.turn else { return }
+            stream = await thinker.answer(text, facts: told, folder: nil, .judge)
+        }.value
+        guard let stream else { return .nothing }
+        var began = false
+        let late = Task { [thinker, limit = parts.verdict] in
+            try? await Task.sleep(for: limit)
+            if !Task.isCancelled { await thinker.cancel(.judge) }
+        }
+        defer { late.cancel() }
+        do {
+            for try await sentence in stream {
+                late.cancel()
+                guard turn == conversation.turn else { return .nothing }
+                if !began, let verdict = Verdict(sentence) { return .verdict(verdict) }
+                // It didn't read the project, so this answer is worth nothing.
+                if about != nil { return .hard }
+                if !began { parts.display.send(.thinking(claude: true, by: settings.judge.name)) }
+                began = true
+                on(.reply(Reply(say: sentence, panel: .none, usedClaude: true, by: settings.judge.name), turn: turn, last: false))
+            }
+        } catch {
+            guard turn == conversation.turn else { return .nothing }
+            if !began { if case .usedUp(let back)? = error as? DeepError { return .usedUp(back) }; return .nothing }
+        }
+        guard began else { return .nothing }
+        claudeUsedUp = false
+        lastSession = nil
+        count(settings.judge.name)
+        reply("", turn)
+        return .answered
+    }
+
+    private func count(_ name: String) { answersBy[name, default: 0] += 1 }
+
+    /// Claude has nothing left, or can't be reached.
+    private func withoutClaude(_ text: String, about: String?, general: Bool, usedUp: Bool, back: Date?, turn: Int) async {
+        claudeUsedUp = usedUp
+        let when = back.map { " It's back \(Self.when($0, now: parts.now()))." } ?? ""
+        if about == nil, usedUp, !general, await freeIsReady() {
+            (offer, offerTurn) = (.free(text), turn)
+            let said = self.named("Claude is used up") + when + " Shall I ask a free model? It would see only this question."
+            offered = said
+            return reply(said, turn)
+        }
+        if general {
+            if parts.online(), await askFree(text, follows: false, turn: turn) { return }
+            guard turn == conversation.turn else { return }
+            if await askLocal(text, turn: turn) { return }
+            guard turn == conversation.turn else { return }
+        }
+        if usedUp { return reply(self.named("Claude is used up") + when + (about == nil ? "" : " I don't send your projects to anyone else."), turn) }
+        if !parts.online() { return reply(self.named("There's no internet connection") + " So I can't reach Claude.", turn) }
+        on(.replyFailed(turn: turn))
+    }
+
+    private static func when(_ date: Date, now: Date) -> String {
+        let time = date.formatted(.dateTime.hour().minute())
+        return Calendar.current.isDate(date, inSameDayAs: now) ? "at \(time)" : "on \(date.formatted(.dateTime.weekday(.wide))) at \(time)"
     }
 
     // MARK: Tasks
@@ -872,7 +1045,11 @@ protocol Working: Sendable {
             if let first = pending.first { present(first) }
             return
         }
-        if case .start(let request, let folder)? = offer, request.id == id {
+        if case .flow(let request, let plan, let free)? = offer, request.id == id {
+            offer = nil
+            onScreen = nil
+            Task { on(.say(Self.line(approve ? await begin(plan, free: free) : named("Very well. Nothing was started")))) }
+        } else if case .start(let request, let folder)? = offer, request.id == id {
             offer = nil
             onScreen = nil
             Task { on(.say(Self.line(approve ? await begin(request, folder) : named("Very well. Nothing was started")))) }
@@ -934,10 +1111,26 @@ protocol Working: Sendable {
             let said = yes ? await begin(request, folder) : named("Very well. Nothing was started")
             reply(said, turn)
             return true
+        case .flow(_, let plan, let free)?:
+            guard let yes = isAnswer(text) else { break }
+            reply(yes ? await begin(plan, free: free) : named("Very well. Nothing was started"), turn)
+            return true
+        case .page(let file)?:
+            guard let yes = isAnswer(text) else { break }
+            if yes { parts.open(file) }
+            if came { on(.lastWord) }
+            reply(named(yes ? "Here it is" : "Very well") , turn)
+            return true
         case .undo?:
             guard let yes = isAnswer(text) else { break }
             guard yes else { reply(named("Then it stays as it is"), turn); return true }
             reply(await undone(), turn)
+            return true
+        case .free(let question)?:
+            guard let yes = isAnswer(text) else { break }
+            guard yes else { reply(named("Very well"), turn); return true }
+            if await askFree(question, follows: false, turn: turn) { return true }
+            if turn == conversation.turn { reply(named("None of them can answer just now"), turn) }
             return true
         case .which(let work, let only)?:
             let yes = only == nil ? nil : isAnswer(text)
@@ -956,6 +1149,7 @@ protocol Working: Sendable {
         case .undo?:
             await offerUndo(turn)
         case .carryOn?:
+            if await flowIsBusy() { reply(named("A workflow is running") + " Ask me again when it's done.", turn); return true }
             do {
                 let id = try await worker.carryOn()
                 if task?.id == id { setTask { $0.state = .working; $0.since = Date() } }
@@ -972,6 +1166,172 @@ protocol Working: Sendable {
         return true
     }
 
+    // MARK: Workflows
+
+    private var offersPage: Bool { if case .page? = offer { true } else { false } }
+
+    /// Whether these words were about a workflow.
+    private func workflow(_ text: String, turn: Int) async -> Bool {
+        guard let researcher = parts.researcher, let order = FlowOrder.find(text) else { return false }
+        freeLast = false
+        switch order {
+        case .stop:
+            let busy = await flowIsBusy()
+            if flowStarts { flowStopped = true }
+            if busy { await researcher.stop() }
+            reply(named(busy ? "The workflow has stopped" : "No workflow is running"), turn)
+        case .status:
+            let what = flow?.doing.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? "working"
+            reply(await flowIsBusy() ? named("Still at it") + " Just now: \(Speech.clean(what, limit: 120))." : lastPage != nil ? named("It's done") + " Say \"open the report\" to see it." : named("No workflow is running"), turn)
+        case .open:
+            guard let file = lastPage ?? Self.newest(in: researcher.folder) else { reply(named("There's no report yet"), turn); break }
+            parts.open(file)
+            reply(named("Here it is"), turn)
+        case .tools:
+            reply(await tools(), turn)
+        case .start(let job):
+            await proposeFlow(job, turn)
+        }
+        return true
+    }
+
+    /// What each is good at, what it costs, what it may see, and whether it works. What is left of the Claude plan nobody tells him.
+    private func tools() async -> String {
+        let counted = answersBy.filter { $0.key.hasPrefix("Claude") }.values.reduce(0, +)
+        var said = "Claude does projects, hard questions, web research and writing, and counts towards your plan." + (claudeUsedUp ? " It was used up the last time." : counted > 0 ? " It has answered \(Self.times(counted)) since I started." : "")
+        let services = FreeService.allCases.filter { parts.keys[$0]?.isThere == true }
+        if services.isEmpty { return named(said + " Groq, Cloudflare and Gemini would answer simple questions free, but none has a key yet") }
+        let states = await parts.free?.states(services.filter(on)) ?? []
+        said += " Simple questions go to free models."
+        for service in services {
+            let its = states.filter { $0.service == service }
+            let count = its.reduce(0) { $0 + $1.count }
+            let how = if !on(service) { "is switched off" } else if its.contains(where: \.badKey) { "doesn't accept its key" }
+                else if let until = its.filter({ $0.model != .geminiStrong }).map(\.until).min(by: { ($0 ?? .distantPast) < ($1 ?? .distantPast) }) ?? nil { "is resting until \(until.formatted(.dateTime.hour().minute()))" }
+                else { "is ready" }
+            let left = its.compactMap(\.left).reduce(0, +)
+            said += " \(service.name) \(how)" + (count > 0 ? ", with \(count) answered today" : "") + (left > 0 ? " and \(left) left" : "") + "."
+        }
+        return said + (services.contains(.gemini) && on(.gemini) ? " Google may read what Gemini gets." : "")
+    }
+    private static func times(_ n: Int) -> String { n == 1 ? "once" : "\(n) times" }
+
+    /// A page he made himself, from an earlier day.
+    private static func newest(in folder: URL) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey, .isRegularFileKey], options: .skipsHiddenFiles)) ?? []
+        return files.filter { $0.pathExtension == "md" && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .max { ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) < ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) }
+    }
+
+    /// `lead`: he suggests it himself, says why first, and stays silent when it can't be done. False means he said nothing.
+    @discardableResult private func proposeFlow(_ job: String, _ turn: Int, lead: String? = nil) async -> Bool {
+        guard let researcher = parts.researcher else { return false }
+        func no(_ why: String) -> Bool { if lead == nil { reply(why, turn) }; return lead == nil }
+        if await flowIsBusy() { return no(named("One workflow at a time") + " The other one isn't done yet.") }
+        if await parts.worker?.isBusy == true { return no(named("A task is running") + " I'll plan that when it's done, so ask me again then.") }
+        var project: (name: String, folder: String)?
+        if Understand.isTwice(job, sessions: listed) { return no(named("More than one open project fits that name") + " I won't guess. Close one of the sessions first.") }
+        if let session = Understand.project(in: job, sessions: listed) {
+            guard let worker = parts.worker, await worker.mayWork(in: session.folder) else { return no(named("I don't read that folder for a workflow") + " It holds your home folder, your notes or my own files.") }
+            project = (session.project, session.folder)
+        }
+        guard turn == conversation.turn else { return true }
+        parts.display.send(.thinking(claude: true))
+        do {
+            let plan = try await researcher.plan(job, project: project)
+            guard turn == conversation.turn else { return true }
+            let services = usable, free: String? = services.isEmpty ? nil : services.map(\.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))
+            let request = ApprovalRequest(id: "flow-\(UUID().uuidString)", folder: "", project: "Workflow", tool: "Plan", exact: plan.shown(free: free), risk: .normal, asked: Date())
+            offer = .flow(request, plan, free: free)
+            let said = (lead.map { $0 + " " } ?? "") + plan.said(project: name(plan.project ?? ""), free: free) + named(" Shall I start", "?")
+            offered = said
+            on(.reply(Reply(say: said, panel: .approval(request), usedClaude: true), turn: turn, last: true))
+            return true
+        } catch {
+            guard turn == conversation.turn else { return true }
+            return no(why(flow: error))
+        }
+    }
+
+    private func why(flow error: Error) -> String {
+        switch error as? FlowError {
+        case .busy: named("One workflow at a time") + " The other one isn't done yet."
+        case .noClaude: "I can't find Claude Code on this Mac, so I can't start it."
+        case .noPlan: named("I couldn't turn that into a plan I trust") + " Nothing was started. Try saying it in other words."
+        default: named("I couldn't start it") + " Nothing was changed."
+        }
+    }
+
+    private func flowIsBusy() async -> Bool { if flowStarts { return true }; return await parts.researcher?.isBusy == true }
+
+    private func begin(_ plan: FlowPlan, free: String?) async -> String {
+        guard let researcher = parts.researcher, !flowStarts else { return "" }
+        (flowStarts, flowStopped) = (true, false)
+        defer { flowStarts = false }
+        if let folder = plan.folder { guard await parts.worker?.mayWork(in: folder) == true else { return why(flow: FlowError.notHere) } }
+        if await parts.worker?.isBusy == true { return named("A task is running") + " Nothing was started." }
+        var explain: (@Sendable (String) async -> String?)?
+        if free != nil, let models = parts.free, plan.steps.contains(where: { $0.kind == .explain }) {
+            // Only those that the plan named, and their keys now, as macOS may ask the owner.
+            let services = usable.filter { free!.contains($0.name) }
+            for service in services { _ = await key(service) }
+            let keys = freeKeys
+            explain = { question in
+                var said: [String] = []
+                do {
+                    for try await part in models.answer(question, earlier: [], only: nil, strong: false, address: nil, services: services, key: { keys[$0] }) {
+                        if case .sentence(let text) = part { said.append(text) }
+                    }
+                } catch { return nil }
+                return said.joined(separator: " ")
+            }
+        }
+        // The owner may have taken a while.
+        if flowStopped { return named("The workflow has stopped") + " Nothing was started." }
+        if await parts.worker?.isBusy == true { return named("A task is running") + " Nothing was started." }
+        do {
+            flow = SessionFact(id: "flow", folder: "", project: "Workflow", title: Speech.clean(plan.job, limit: 60), state: .working, since: Date())
+            try await researcher.start(plan, explain: explain)
+            parts.display.send(.sessions(shown))
+            return named("On it") + " I'll tell you when the page is ready."
+        } catch {
+            flow = nil
+            return why(flow: error)
+        }
+    }
+
+    private func flowed(_ event: FlowEvent) {
+        switch event {
+        case .doing(let what):
+            flow?.doing = String(what.prefix(80))
+        case .ended(let end):
+            flow?.doing = nil
+            flow?.since = Date()
+            flow?.state = switch end.how { case .done: .finished; case .failed: .failed; case .stopped: .quiet }
+            let steps = Set(end.missing).map { switch $0 { case .look: "the web search"; case .read: "reading the project"; case .explain: "the explanation"; case .write: "writing the page" } }.sorted()
+            let lost = steps.isEmpty ? "" : " One thing failed: \(steps.joined(separator: " and "))."
+            switch end.how {
+            case .stopped: break
+            case .failed: tell(named("The workflow broke off, and there is no page") + lost)
+            case .done:
+                guard let file = end.file else { break }
+                lastPage = file
+                let said = named("Your page is ready") + (end.short.isEmpty ? "" : " In short: \(end.short)") + lost
+                // Not while he is on, away, or the owner is on the phone: then it is only told.
+                guard away.isEmpty, !conversation.open, pending.isEmpty, !parts.ownerIsHeard(), !isNight else { tell(said + " Say \"open the report\" to see it."); break }
+                cameToAsk = true
+                offer = .page(file)
+                offered = said + " Shall I open it?"
+                on(.say(Self.line(said + " Shall I open it?")))
+            }
+        }
+        parts.display.send(.sessions(shown))
+    }
+
+    var reports: URL? { parts.researcher?.folder }
+    var runsWorkflow: Bool { flow?.state == .working }
+    func stopWorkflow() { Task { [researcher = parts.researcher] in await researcher?.stop() } }
+
     private func remind(_ request: ApprovalRequest, _ text: String, _ turn: Int) {
         on(.say(Reply(say: text, about: task?.id, panel: .approval(request), usedClaude: false)))
         reply("", turn)
@@ -981,6 +1341,7 @@ protocol Working: Sendable {
     private func propose(_ text: String, session: SessionFact?, turn: Int) async {
         guard let worker = parts.worker else { return reply(named("I can't do that yet") + " For now I can only look and tell you what I see.", turn) }
         if await worker.isBusy { return reply(named("One task at a time") + " \(name(task?.project ?? "")) isn't done yet.", turn) }
+        if await flowIsBusy() { return reply(named("A workflow is running") + " Ask me again when it's done, or say \"stop the workflow\".", turn) }
         guard let session else {
             var names: [String] = [], first: SessionFact?
             for s in listed where !names.contains(name(s.project)) { if await worker.mayWork(in: s.folder) { names.append(name(s.project)); first = first ?? s } }
@@ -1013,6 +1374,7 @@ protocol Working: Sendable {
 
     private func begin(_ request: ApprovalRequest, _ folder: String) async -> String {
         guard let worker = parts.worker else { return "" }
+        if await flowIsBusy() { return named("A workflow is running") + " Nothing was started." }
         do {
             let id = try await worker.start(request.exact, folder: folder, project: request.project)
             task = SessionFact(id: id, folder: folder, project: request.project, title: Speech.clean(request.exact, limit: 60), state: .working, since: Date())
@@ -1077,86 +1439,129 @@ protocol Working: Sendable {
         return notes.folder
     }
 
-    // MARK: Gemini
+    // MARK: Free models
 
-    var hasGeminiKey: Bool { parts.geminiKey?.isThere == true }
+    func hasKey(_ service: FreeService) -> Bool { parts.keys[service]?.isThere == true }
+    func on(_ service: FreeService) -> Bool { !settings.freeOff.contains(service.rawValue) }
+    /// With a key, and switched on.
+    private var usable: [FreeService] { parts.free == nil ? [] : FreeService.allCases.filter { hasKey($0) && on($0) } }
+    private func freeIsReady() async -> Bool { await parts.free?.states(usable).contains { $0.until == nil && !$0.badKey && $0.model != .geminiStrong } == true }
+    /// For the menu.
+    func states() async -> [FreeState] { await parts.free?.states(FreeService.allCases) ?? [] }
 
-    /// Nil takes the key away.
-    func setGeminiKey(_ key: String?) {
-        geminiKey = nil
-        geminiProblem = nil
-        geminiTalk = []
-        if let key { if parts.geminiKey?.save(key) != true { geminiProblem = "The Keychain didn't take the Gemini key" } }
-        else { parts.geminiKey?.remove() }
+    /// Nil takes the key away. False when the Keychain didn't take it.
+    @discardableResult func setKey(_ service: FreeService, _ key: String?) -> Bool {
+        freeKeys[service] = nil
+        keyProblems.remove(service)
+        if let free = parts.free { Task { await free.renewed(service) } }
+        guard let key else { parts.keys[service]?.remove(); return true }
+        return parts.keys[service]?.save(key) == true
     }
 
-    /// False when it can't answer, and then Claude does.
-    private func askGemini(_ general: General, follows: Bool, turn: Int) async -> Bool {
-        if geminiKey == nil { geminiKey = await parts.geminiKey?.read() }
-        guard let key = geminiKey else {
-            geminiProblem = "I may not read the Gemini key. Ask again and choose Allow"
-            return false
-        }
-        guard turn == conversation.turn else { return true }
-        parts.display.send(.thinking(claude: false, gemini: true))
-        if !follows { geminiTalk = [] }
-        // The stronger one allows few questions a day. After that the light one is still there.
-        for strong in general.strong ? [true, false] : [false] {
-            var said: [String] = []
-            do {
-                for try await sentence in parts.makeGemini(key, settings.address).answer(general.question, earlier: geminiTalk, strong: strong) {
-                    guard turn == conversation.turn else { return true }
-                    said.append(sentence)
-                    on(.reply(Reply(say: sentence, panel: .none, usedClaude: false, usedGemini: true), turn: turn, last: false))
-                }
-            } catch {
+    private func key(_ service: FreeService) async -> String? {
+        if let known = freeKeys[service] { return known }
+        let found = await parts.keys[service]?.read()
+        freeKeys[service] = found
+        if found == nil, hasKey(service) { keyProblems.insert(service) } else { keyProblems.remove(service) }
+        return found
+    }
+
+    /// False when none could answer. Naming one works even when it is switched off for the rest.
+    private func askFree(_ question: String, follows: Bool, only: FreeService? = nil, strong: Bool = false, turn: Int) async -> Bool {
+        let services = only.map { [$0] } ?? usable
+        guard let models = parts.free, !services.isEmpty, turn == conversation.turn else { return false }
+        parts.display.send(.thinking(claude: false, by: only?.name))
+        if !follows { freeTalk = [] }
+        var said: [String] = [], by: FreeService?
+        do {
+            for try await part in models.answer(question, earlier: freeTalk, only: only, strong: strong, address: settings.address, services: services,
+                                                key: { [weak self] in await self?.key($0) }) {
                 guard turn == conversation.turn else { return true }
-                if said.isEmpty {
-                    let why = error as? GeminiError
-                    geminiProblem = switch why {
-                    case .badKey: "Google doesn't accept the Gemini key. Add it again"
-                    case .usedUp where !strong: "Today's free Gemini questions may be used up, so Claude answers"
-                    default: geminiProblem
-                    }
-                    if why == .usedUp || why == .unreachable { continue }
-                    return false
+                switch part {
+                case .by(let model):
+                    by = model.service
+                    parts.display.send(.thinking(claude: false, by: model.service.name))
+                case .sentence(let text):
+                    said.append(text)
+                    on(.reply(Reply(say: text, panel: .none, usedClaude: false, by: by?.name), turn: turn, last: false))
                 }
             }
+        } catch {
             guard turn == conversation.turn else { return true }
-            if said.isEmpty { continue }
-            geminiProblem = nil
-            geminiLast = true
-            lastSession = nil           // "why is that?" now means this answer, no longer a project
-            geminiTalk = Array((geminiTalk + [.init(asked: general.question, answered: said.joined(separator: " "))]).suffix(3))
-            reply("", turn)
+            if said.isEmpty {
+                if case .noneLeft(today: true)? = error as? FreeError, only == nil, !toldNoneLeft, !claudeUsedUp {
+                    toldNoneLeft = true
+                    on(.reply(Reply(say: named("The free models are done for today") + " Claude answers now.", panel: .none, usedClaude: false), turn: turn, last: false))
+                }
+                return false
+            }
+            (offer, offerTurn) = (.free(question), turn)
+            let ask = named("It broke off there") + " Shall I ask another?"
+            offered = ask
+            reply(ask, turn)
             return true
         }
-        return false
+        guard turn == conversation.turn else { return true }
+        if said.isEmpty { return false }
+        if only == nil { toldNoneLeft = false }
+        if let by { count(by.name) }
+        freeLast = true
+        lastSession = nil           // "why is that?" now means this answer, no longer a project
+        freeTalk = Array((freeTalk + [Deep.Exchange(asked: question, answered: said.joined(separator: " "))]).suffix(3))
+        reply("", turn)
+        return true
     }
 
-    private func askClaude(_ text: String, about: String?, project: ProjectFact?, turn: Int) async {
+    /// The model on this Mac, for a general question when nobody else can.
+    private func askLocal(_ question: String, turn: Int) async -> Bool {
+        guard let local = parts.local, local.isThere else { return false }
+        parts.display.send(.thinking(claude: false, by: "this Mac"))
+        var began = false
+        do {
+            for try await sentence in local.answer(question, address: settings.address) {
+                guard turn == conversation.turn else { return true }
+                if !began { on(.reply(Reply(say: named("Only the small model on this Mac can answer now") + " So take it with a pinch of salt.", panel: .none, usedClaude: false, by: "this Mac"), turn: turn, last: false)) }
+                began = true
+                on(.reply(Reply(say: sentence, panel: .none, usedClaude: false, by: "this Mac"), turn: turn, last: false))
+            }
+        } catch { if !began { return false } }
+        guard began, turn == conversation.turn else { return began }
+        lastSession = nil
+        reply("", turn)
+        return true
+    }
+
+    /// `general`: the plain rules find nothing of the owner's in it, so others may answer when Claude can't.
+    private func askClaude(_ text: String, about: String?, project: ProjectFact?, _ mind: Mind, general: Bool = false, turn: Int) async {
         let session = sessions.first { $0.id == about }
         let panel: Panel = session.map { .session($0, project) } ?? .none
         let facts = self.facts(about: about, project: project) + (await parts.notes?.facts(for: text, now: parts.now()) ?? "")
         guard turn == conversation.turn else { return }
-        parts.display.send(.thinking(claude: true))
+        guard parts.online() else { return await withoutClaude(text, about: about, general: general || General.isGeneral(text, sessions: sessions, follows: false) && about == nil, usedUp: false, back: nil, turn: turn) }
+        let by = mind == .deep ? "Claude Opus" : "Claude Haiku"
+        parts.display.send(.thinking(claude: true, by: by))
 
         var stream: AsyncThrowingStream<String, Error>?
         // In the same line as "cancel", so a late cancel can't end this answer, nor this answer a newer turn's process.
         await claudeJobs.add { [unowned self] in
             guard turn == conversation.turn else { return }
-            stream = await thinker.answer(text, facts: facts, folder: session?.folder)
+            stream = await thinker.answer(text, facts: facts, folder: session?.folder, mind)
         }.value
         guard let stream else { return }
         var said = false
         do {
             for try await sentence in stream {
                 said = true
-                on(.reply(Reply(say: sentence, about: about, panel: panel, usedClaude: true), turn: turn, last: false))
+                on(.reply(Reply(say: sentence, about: about, panel: panel, usedClaude: true, by: by), turn: turn, last: false))
             }
-            if said { reply("", turn) } else { on(.replyFailed(turn: turn)) }
+            guard turn == conversation.turn else { return }
+            if said { claudeUsedUp = false; count(by); reply("", turn) } else { on(.replyFailed(turn: turn)) }
         } catch {
-            on(.replyFailed(turn: turn))
+            guard turn == conversation.turn else { return }
+            guard !said else { return on(.replyFailed(turn: turn)) }
+            var usedUp = false, back: Date?
+            if case .usedUp(let date)? = error as? DeepError { (usedUp, back) = (true, date) }
+            await withoutClaude(text, about: about, general: general || about == nil && General.isGeneral(text, sessions: sessions, follows: false), usedUp: usedUp, back: back, turn: turn)
         }
     }
 
@@ -1214,7 +1619,7 @@ protocol Working: Sendable {
             if !conversation.open, news.contains(reply.say) { return parts.display.announce(reply.say) }
             // A yes counts only for the last thing he said.
             (onScreen, asking) = (nil, nil)
-            if offer != nil, reply.say != offered { offer = nil }
+            if offer != nil, reply.say != offered, turn != offerTurn { offer = nil }
             if case .approval(let request) = reply.panel {
                 onScreen = (request.id, .now)
                 if pending.contains(where: { $0.request.id == request.id }) { asking = request.id }

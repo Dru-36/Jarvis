@@ -168,14 +168,14 @@ struct CheckedSpeaker: Speaker {
 
 struct CheckedThinker: Thinker {
     let real: any Thinker, log: CheckLog
-    func warmUp(folder: String?) async {
-        await log.note("claude warmed", ["folder": folder != nil])
-        await real.warmUp(folder: folder)
+    func warmUp(folder: String?, _ mind: Mind) async {
+        await log.note("claude warmed", ["folder": folder != nil, "mind": "\(mind)"])
+        await real.warmUp(folder: folder, mind)
     }
-    func cancel() async { await real.cancel() }
-    func answer(_ question: String, facts: String, folder: String?) async -> AsyncThrowingStream<String, Error> {
-        await log.note("claude asked", ["folder": folder != nil])
-        return await real.answer(question, facts: facts, folder: folder)
+    func cancel(_ mind: Mind?) async { await real.cancel(mind) }
+    func answer(_ question: String, facts: String, folder: String?, _ mind: Mind) async -> AsyncThrowingStream<String, Error> {
+        await log.note("claude asked", ["folder": folder != nil, "mind": "\(mind)"])
+        return await real.answer(question, facts: facts, folder: folder, mind)
     }
 }
 

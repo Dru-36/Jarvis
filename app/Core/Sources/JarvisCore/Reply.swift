@@ -9,14 +9,14 @@ public struct Reply: Equatable, Sendable {
     public var about: String?
     public var panel: Panel
     public var usedClaude: Bool
-    public var usedGemini: Bool
+    public var by: String?          // the model that answered, for the display
 
-    public init(say: String, about: String? = nil, panel: Panel, usedClaude: Bool, usedGemini: Bool = false) {
+    public init(say: String, about: String? = nil, panel: Panel, usedClaude: Bool, by: String? = nil) {
         self.say = say
         self.about = about
         self.panel = panel
         self.usedClaude = usedClaude
-        self.usedGemini = usedGemini
+        self.by = by
     }
 }
 

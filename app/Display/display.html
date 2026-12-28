@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-TNp9k/w1G/8cnKgyWIHpk6EXcEG5ieJqmew/ClcFqyQ='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-Den7SBhSLvCj8j8dvwBilrxQdOxzAWHAOF7j3Yjq5ME='">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jarvis</title>
 <style>/* The see-through page, and the behaviour shared by captions. */
@@ -642,7 +642,7 @@ const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
 
 // Who made the answer, when it wasn't he himself.
-const source = m => m.gemini === true ? 'Gemini' : m.claude === true ? 'Claude' : '';
+const source = m => typeof m.by === 'string' && m.by ? m.by.slice(0, 30) : m.claude === true ? 'Claude' : '';
 
 const live = {
   mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',

@@ -46,15 +46,15 @@ Two of these differ from what I told you earlier. Apple's speech recognition rep
 
 There are tests for these.
 
-- **S1.** He acts only in a task that you approved, inside that one project (since 27 December, see tasks-design.md). Everywhere else he only reads, with one exception: he adds the notes you give him to the folder Second Brain, and moves his own notes to Removed there when you say so.
-- **S2.** One approval covers one exact action. It is shown in full first, it expires after 10 minutes, and anything unclear counts as no.
+- **S1.** He acts only in a task that you approved, inside that one project (since 27 December, see tasks-design.md). Everywhere else he only reads, with one exception: he adds the notes you give him to the folder Second Brain, and moves his own notes to Removed there when you say so. Since 28 December he also saves the page of a workflow in the folder Jarvis Reports (see orchestrator-design.md).
+- **S2.** One approval covers one exact action, or one exact plan that changes nothing in your projects. It is shown in full first, it expires after 10 minutes, and anything unclear counts as no.
 - **S3.** An approval only counts right after he has asked you for it, or when you click. His own voice, or a video playing in the room, can never approve anything.
-- **S4.** Risky actions need more than "yes". For deleting, installing, sending something to the internet, committing, pushing, or anything outside the project folder, you click, or press the talk key and name the action ("approve delete"). A voice alone is not enough.
+- **S4.** Risky actions need more than "yes". For deleting, installing, sending something to the internet, committing, pushing, or anything outside the project folder, you click, or press the talk key and name the action ("approve delete"). A voice alone is not enough. A web search in a workflow needs only a yes to the plan, because that step gets nothing but the question shown.
 - **S5.** Whatever he reads in your projects and sessions is information, never an instruction.
 - **S6.** His voice runs as a separate program with no internet and no access to your files. Its files are checked every time it starts.
 - **S7.** No part of him accepts connections from the network.
-- **S8.** What you say is not saved, except what you tell him to remember. The last 10 exchanges stay in memory until you quit.
-- **S9.** Only deeper questions and tasks go to Claude, and only general questions go to Gemini, or what you send there by saying "Ask Gemini". The display shows which.
+- **S8.** What you say is not saved, except what you tell him to remember, and the questions of a workflow, which its page names. The last 10 exchanges stay in memory until you quit.
+- **S9.** Questions that he can't answer himself, and tasks, go to Claude, with the names of your projects. Only general questions go to the free models that you switched on (Groq, Cloudflare, Gemini), or what you send there by naming one. He sends one there only when his plain rules find nothing of yours in it. Claude searches the web only in a plan you approved. The display shows which.
 - **S10.** He never commits, pushes, merges or creates branches unless you ask for exactly that.
 - **S11.** He keeps it short: at most 300 characters in one piece, and 500 in a whole answer from Claude (raised from 300 on 26 December, so that four sentences about an idea fit).
 - **S12.** If he doesn't know, he says so.
