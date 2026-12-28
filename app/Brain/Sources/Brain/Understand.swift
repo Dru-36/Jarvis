@@ -21,6 +21,9 @@ public enum Understand {
         if full(said, stopping) { return .stop }
         if let answer = answer(said, asked: asked, pending: context.pending) { return answer }
 
+        if let view = workMode(said) { return .workMode(view) }
+        if let clock = clock(said) { return .clock(clock) }
+
         // Openers and trailers that change nothing.
         var greeted = false, polite = false
         while let opener = openers.first(where: { starts(words, with: $0) }) {
@@ -30,6 +33,10 @@ public enum Understand {
             // "Can you tell me what's running" is the question that follows.
             if starts(words, with: "tell me whats") || starts(words, with: "tell me if") { words.removeFirst(2) }
         }
+        // Before "today" and "now" are cut off.
+        let core = words.joined(separator: " ")
+        if let view = workMode(core) { return .workMode(view) }
+        if let clock = clock(core) { return .clock(clock) }
         while let trailer = trailers.first(where: { ends(words, with: $0) }) {
             if trailer.hasSuffix("you") { polite = true }
             words.removeLast(trailer.split(separator: " ").count)
@@ -104,6 +111,28 @@ public enum Understand {
         if full(said, #"(yes|yeah|yep|go ahead|approve it|do it|ok|okay)\b.*\b(but|first|not|wait|instead|after|before)\b.*"#) {
             return .refuse
         }
+        return nil
+    }
+
+    // MARK: Work mode, and the time
+
+    private static func workMode(_ said: String) -> Bool? {
+        let work = "(the )?work(ing)? ?mode", end = "( please| now| again| for now)*"
+        if full(said, "(leave|exit|quit|end|stop|close|finish|get out of|go out of|come out of|turn off|switch off) \(work)\(end)") { return false }
+        if full(said, "((turn|switch) )?\(work) off\(end)") { return false }
+        if full(said, "((get|go|switch|change|come|move|jump) )?(back )?((in|into|in to|to) )?(the |your )?(normal|full|usual|regular|big) (mode|view|screen|size)\(end)") { return false }
+        if full(said, "((get|go|switch|change|come|move|jump) )?(back )?((in|into|in to|to|on) )?\(work)( on)?\(end)") { return true }
+        if full(said, "(start|enter|open|activate|begin|use|turn on|switch on|turn) \(work)( on)?\(end)") { return true }
+        return nil
+    }
+
+    private static func clock(_ said: String) -> Clock? {
+        let ask = "((whats|what is|tell me|give me|do you know|do you have|have you got) )?(the )?(current |exact |right )?", end = "( (is it|it is))?( right now| now| today| please| here)*"
+        if full(said, "\(ask)(time and( the)? (date|day)|(date|day) and( the)? time)\(end)") { return .both }
+        if full(said, "\(ask)time\(end)|((tell me|do you know) )?what( is the)? time( is it| it is| do you have)?\(end)") { return .time }
+        if full(said, "((whats|what is|tell me|give me) )?(the date (of )?)?tomorrows? ?(date|day)?|(what|which) (day|date) is( it)? tomorrow|what is the date tomorrow") { return .day(1) }
+        if full(said, "(what|which) (day|date) was( it)? yesterday|((whats|what is|what was|tell me) )?yesterdays (date|day)") { return .day(-1) }
+        if full(said, "\(ask)(todays )?(date|day)\(end)|((tell me|do you know) )?(what|which) (day|date|day of the week|month|year)( is it| it is| is today| are we in)?\(end)|(whats|what is) today") { return .date }
         return nil
     }
 

@@ -60,8 +60,34 @@ public enum Answer {
         case .stop:
             return made("", .none)
 
+        case .workMode(let on):
+            return made(on ? "\(style.close("Work mode it is")) Say normal mode when you want me back in full." : style.close("Back to normal"), .none)
+
+        case .clock(let clock):
+            return made(style.close(say(clock, now)), .none)
+
         case .ask, .work:
             return nil
+        }
+    }
+
+    private static func say(_ clock: Clock, _ now: Date) -> String {
+        func text(_ format: String, _ date: Date) -> String {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_GB")
+            f.amSymbol = "AM"
+            f.pmSymbol = "PM"
+            f.dateFormat = format
+            return f.string(from: date)
+        }
+        let date = "EEEE, d MMMM yyyy", time = "h:mm a"
+        switch clock {
+        case .time: return "It's \(text(time, now))"
+        case .date: return "It's \(text(date, now))"
+        case .both: return "It's \(text(time, now)) on \(text(date, now))"
+        case .day(let n):
+            let day = Calendar.current.date(byAdding: .day, value: n, to: now) ?? now
+            return "\(n > 0 ? "Tomorrow is" : "Yesterday was") \(text("EEEE, d MMMM", day))"
         }
     }
 

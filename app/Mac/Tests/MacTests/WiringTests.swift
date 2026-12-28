@@ -222,7 +222,7 @@ final class Around {
     let around = Around(), key = FakeKeeper(), groqKey = FakeKeeper(), free = FakeFree()
     var judges: [Settings.Judge] = []
 
-    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), questionPause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil) {
+    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), notePause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil) {
         sessions = FakeSessions(list ?? [
             SessionFact(id: "s1", folder: "/x/ledger-api", project: "ledger-api", title: "Payouts", state: .finished, since: Date(timeIntervalSinceNow: -600)),
             SessionFact(id: "s2", folder: "/x/trip-planner", project: "trip-planner", title: "Maps", state: .working, since: Date(timeIntervalSinceNow: -60)),
@@ -234,7 +234,7 @@ final class Around {
             makeSpeaker: { [unowned self] in voices.append($0); return speaker },
             keys: [.gemini: key, .groq: groqKey], free: free, local: FakeLocal(), online: { [around] in around.online }, notes: notes, worker: worker, researcher: researcher, open: { [around] in around.opened.append($0) },
             ownerIsHeard: { [around] in around.heard }, now: { [around] in around.clock }, askAgain: .milliseconds(30),
-            pause: .milliseconds(60), simplePause: simplePause, questionPause: questionPause, offer: offer, patience: patience, decision: decision, seen: .milliseconds(20), verdict: .milliseconds(300), falseAlarm: falseAlarm))
+            pause: .milliseconds(60), simplePause: simplePause, sentencePause: simplePause, notePause: notePause, offer: offer, patience: patience, decision: decision, seen: .milliseconds(20), verdict: .milliseconds(300), falseAlarm: falseAlarm))
         wiring.start()
     }
 
@@ -301,8 +301,8 @@ actor FakeWaker: Waking {
         await until("the answer") { !rig.display.spoken.isEmpty }
         #expect(rig.display.spoken[0].panel == .overview)
         #expect(rig.display.log.contains(.heard("what's running?")))
-        // His sound was not thrown away before it was used.
-        #expect(await rig.waker.log == ["listen"])
+        // His sound was not thrown away before it was used, and he isn't waiting to be called while he talks.
+        #expect(await rig.waker.log.filter { $0 == "listen" }.count == 1)
     }
 
     @Test func aFalseAlarmLeavesSoon() async {
@@ -1011,7 +1011,7 @@ actor FakeWaker: Waking {
     }
 
     @Test func aPlainQuestionNeedsNoPhrase() async throws {
-        let rig = Rig(simplePause: .milliseconds(100), questionPause: .milliseconds(500))
+        let rig = Rig(simplePause: .milliseconds(100), notePause: .milliseconds(500))
         await rig.listening()
         await rig.ears.say(.partial("What's running"))
         await until { rig.answers.count == 1 }
@@ -1019,9 +1019,9 @@ actor FakeWaker: Waking {
         await rig.listening()
         await rig.ears.say(.partial("Status of ledger"))
         await until { rig.answers.count == 2 }
-        // A question for Claude may be cut in two by a pause.
+        // A sentence that breaks off is waited for.
         await rig.listening()
-        await rig.ears.say(.partial("Why does ledger"))
+        await rig.ears.say(.partial("Why does ledger stop after the"))
         try await Task.sleep(for: .milliseconds(300))
         #expect(rig.wiring.mode == .listening)
         await rig.ears.say(.partial("Why does ledger stop after four tries"))
@@ -1030,12 +1030,10 @@ actor FakeWaker: Waking {
         #expect(asked == "Why does ledger stop after four tries")
         await rig.thinker.say("It copied the old one.")
         await rig.thinker.end()
-        // An idea still waits.
+        // A plain statement needs no phrase either.
         await rig.listening()
-        await rig.ears.say(.partial("What if we had an app for gardens"))
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(rig.wiring.mode == .listening)
-        #expect(await rig.thinker.questions.count == 1)
+        await rig.ears.say(.partial("I want an app for gardens"))
+        await until { await rig.thinker.questions.count == 2 }
     }
 
     /// Never a long silence while the owner waits for an answer.
@@ -1363,7 +1361,7 @@ actor FakeWaker: Waking {
 
     @Test func aDictatedNoteEndsWithThatsAll() async throws {
         defer { clean() }
-        let rig = Rig(offer: .milliseconds(300), simplePause: .milliseconds(50), questionPause: .milliseconds(50), notes: Notebook(folder: folder))
+        let rig = Rig(offer: .milliseconds(300), simplePause: .milliseconds(50), notePause: .milliseconds(50), notes: Notebook(folder: folder))
         await rig.listening()
         await rig.ears.say(.partial("Make a note: the balcony gets sun."))
         try await Task.sleep(for: .milliseconds(150))

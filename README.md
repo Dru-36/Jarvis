@@ -8,6 +8,7 @@ This is a personal project. It is not connected to Marvel, Anthropic, Groq, Clou
 
 - **Knows your sessions.** Which are working, finished or waiting for you, and what changed in each project. He also tells you by himself.
 - **Answers out loud**, with a voice that runs on your Mac. What he knows himself needs no AI. Simple general questions can go to free models (Groq, Cloudflare, Gemini) with your own free keys, and they take over from each other when one is used up. The rest goes to Claude.
+- **Stays out of the way.** Say "get into work mode" and he shrinks to a slim strip at the bottom of the screen; "normal mode" brings the whole view back.
 - **Researches.** For a job of several steps he tells you his plan first. After your yes, Claude searches the web and reads your project in separate steps, and he saves a one-page report in `~/Jarvis Reports`.
 - **Remembers** what you tell him to, as plain text notes in `~/Second Brain`.
 - **Does tasks.** Ordinary edits inside the project are covered by your yes to the task. Known tests and builds need a spoken yes. Anything risky, such as deleting, installing, going online or committing, needs a click, or the talk key plus the words "approve delete".

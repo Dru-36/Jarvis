@@ -27,14 +27,17 @@ import JarvisCore
         let key = TalkKeys.name(wiring.settings.key), wakes = wiring.settings.wake && !demo
         menu.addItem(text(wakes ? "Say \u{201C}Hey Jarvis\u{201D}, or press \(key)" : "Press \(key) and talk"))
         if wakes, wiring.otherAppListens { menu.addItem(text("Another app uses the microphone, so only the key works now")) }
-        menu.addItem(text("Say \u{201C}go on\u{201D} or press Space if he is waiting"))
-        menu.addItem(text("Escape sends him away"))
+        menu.addItem(text(wiring.workMode ? "Say \u{201C}go on\u{201D} if he is waiting" : "Say \u{201C}go on\u{201D} or press Space if he is waiting"))
+        menu.addItem(text(wiring.workMode ? "\(key) sends him away" : "Escape sends him away"))
         for notice in wiring.notices { menu.addItem(text("⚠︎ \(notice)")) }
         menu.addItem(.separator())
         if let project = wiring.waitingProject { menu.addItem(Action("\(project) needs your approval…") { [wiring] in wiring.showWaiting() }) }
         if let project = wiring.runningTask { menu.addItem(Action("Stop the task in \(project)") { [wiring] in wiring.stopTask() }) }
         if wiring.runsWorkflow { menu.addItem(Action("Stop the workflow") { [wiring] in wiring.stopWorkflow() }) }
 
+        let work = Action("Work mode: small, at the bottom") { [wiring] in wiring.setWorkMode(!wiring.workMode) }
+        work.state = wiring.workMode ? .on : .off
+        menu.addItem(work)
         menu.addItem(submenu("What he can see", seen()))
         if wiring.hasNotes {
             menu.addItem(Action("Open your second brain") { [wiring] in Task { if let folder = await wiring.notesFolder() { NSWorkspace.shared.open(folder) } } })

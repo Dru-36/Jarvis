@@ -56,3 +56,23 @@ func unfinishedIdeas(said: String) { #expect(!HandOver.isQuestion(said)) }
     for said in ["Yes.", "Yes please, Jarvis", "sure", "Okay"] { #expect(HandOver.isYes(said), "\(said)") }
     for said in ["", "Yes and it could also", "No", "Not yet"] { #expect(!HandOver.isYes(said), "\(said)") }
 }
+
+@Test(arguments: [
+    "I had a long day and", "What would happen if we", "The problem is that my", "So", "Um", "I want to go to the", "It is made of", "Hold on", "Let me think.", "Why does ledger stop because", "First the plants,", "",
+])
+func brokenOff(said: String) { #expect(HandOver.isUnfinished(said), "\(said)") }
+
+@Test(arguments: [
+    "I had a long day at work.", "I want to build an app", "What is it made of?", "Where are you from", "I think so", "Why?", "That's a good idea", "I like that", "Who is it for?", "Tell me a joke", "Come in",
+])
+func soundsFinished(said: String) { #expect(!HandOver.isUnfinished(said), "\(said)") }
+
+@Test func thinkingOutLoud() {
+    for said in ["Let me think out loud.", "Hey Jarvis, let me think aloud for a minute", "I want to think out loud", "Okay, let me talk this through", "Hear me out", "Just let me ramble"] {
+        #expect(HandOver.thinksAloud(said) == (true, true), "\(said)")
+    }
+    #expect(HandOver.thinksAloud("Let me think out loud, I want an app") == (true, false))
+    for said in ["What do you think", "I think that's fine", "Let me know what you think", "Thinking out loud is good for you", "Can I think about it", "Let me talk to my brother", "I want to talk about cats", "Can I talk to you"] {
+        #expect(!HandOver.thinksAloud(said).yes, "\(said)")
+    }
+}

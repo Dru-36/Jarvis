@@ -6,7 +6,11 @@ public enum Question: Equatable, Sendable {
     case ask(String, session: String?)                          // needs Claude
     case work(String, session: String?)                         // wants something done
     case approve, refuse, stop
+    case clock(Clock)
+    case workMode(Bool)                                         // the slim strip, or the whole view again
 }
+
+public enum Clock: Equatable, Sendable { case time, date, both, day(Int) }      // .day(1): tomorrow
 
 public enum Risk: Codable, Equatable, Sendable { case normal, high(say: String) }   // .high(say: "delete")
 

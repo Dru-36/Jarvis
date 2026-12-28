@@ -115,22 +115,35 @@ class CortexArt {
 
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) { n.textContent = String(text); n.dir = 'auto'; } return n; };
 
-// His words, one short sentence at a time, each word lighting as he says it. Yours appear as you speak.
+// What is being said, like subtitles: who has the turn, your question, and his answer lighting word by word.
+const BARS = 13;
 class Caption {
   constructor(el) {
-    this.el = el; this.you = make('p', 'you'); this.him = make('p', 'him'); this.hint = make('p', 'hint', 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.mark = make('p', 'mark'); this.mark.hidden = true; this.mark.append(make('i'), this.maker = make('span', '', 'From Claude')); el.append(this.mark, this.you, this.him, this.hint); this.key = '';
+    this.el = el; this.key = ''; this.spans = [];
+    const voice = make('div', 'voice'), bars = make('div', 'bars'); bars.setAttribute('aria-hidden', 'true');
+    this.bars = Array.from({ length: BARS }, () => { const b = make('i'); bars.append(b); return b; }); this.who = make('span'); voice.append(bars, this.who);
+    this.was = make('p', 'was'); this.you = make('p', 'you'); this.him = make('p', 'him'); this.mark = make('p', 'mark'); this.hint = make('p', 'hint');
+    el.append(voice, this.was, this.you, this.him, this.mark, this.hint);
   }
-  update(live) {
-    const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking';
-    const you = asking ? live.asked : ''; if (asking && this.you.textContent !== you) this.you.textContent = you;
-    this.el.dataset.mode = live.held ? 'idle' : live.mode;
-    this.mark.hidden = !(live.from && (live.mode !== 'listening' || live.held)); if (live.from && this.maker.textContent !== 'From ' + live.from) this.maker.textContent = 'From ' + live.from;
-    this.hint.classList.toggle('on', live.hint());
+  update(live, calm) {
+    const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
+    const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking', turn = live.turn();
+    this.el.dataset.mode = live.held ? 'idle' : live.mode; this.el.dataset.who = turn;
+    put(this.who, turn === 'you' ? 'You' : turn === 'him' ? 'Jarvis' : live.mode === 'thinking' ? (live.from ? 'Asking ' + live.from : 'Thinking') : live.mode === 'listening' ? 'Listening' : 'Jarvis');
+    const now = clock();
+    this.bars.forEach((b, i) => { const on = calm || !turn ? 0 : live.level * (.35 + .65 * Math.abs(Math.sin(now * (6 + i * 1.3) + i * 2.1))) * (1 - Math.abs(i - 6) / 9); b.style.transform = `scaleY(${(.14 + .86 * clamp(on * 1.3)).toFixed(3)})`; });
+    put(this.you, asking ? live.asked : live.question); put(this.was, asking && live.asked.length < 90 ? live.before : '');
+    put(this.hint, live.small ? 'Say \u201cgo on\u201d and I\u2019ll answer' : 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.hint.classList.toggle('on', live.hint());
+    this.mark.hidden = !live.from || asking; put(this.mark, live.from ? 'From ' + live.from : ''); this.mark.classList.toggle('on', live.mode !== 'speaking');
     if (asking) { this.key = ''; return; }
     const W = live.words; if (!W.length) { this.him.textContent = ''; this.key = ''; return; }
-    const cur = Math.max(0, live.word); let c = live.chunks.length - 1; while (c > 0 && live.chunks[c] > cur) c--;
-    const from = live.chunks[c] || 0, to = live.chunks[c + 1] ?? W.length, key = live.say + ':' + from;
-    if (this.key !== key) { this.key = key; this.him.textContent = ''; this.him.dir = 'auto'; this.spans = W.slice(from, to).map((w, i) => { if (i) this.him.append(' '); const s = make('span', '', w.text); s.removeAttribute('dir'); this.him.append(s); return s; }); }
+    const { lead, from, to } = live.page(), key = live.say + ':' + from;
+    if (this.key !== key) {
+      this.key = key; this.him.textContent = ''; this.him.dir = 'auto'; let first = true;
+      const add = (text, on) => { if (!first) this.him.append(' '); first = false; const s = make('span', on ? 'on' : '', text); s.removeAttribute('dir'); this.him.append(s); return s; };
+      for (const w of lead) add(w, true);
+      this.spans = W.slice(from, to).map(w => add(w.text, false));
+    }
     this.spans.forEach((s, i) => s.classList.toggle('on', live.mode !== 'speaking' || i + from <= live.word));
   }
 }
@@ -178,7 +191,7 @@ class Cortex {
   constructor(e, root, live, hooks) {
     Object.assign(this, { e, root, live, hooks });
     const S = (v, r, d) => new Spring(v, r, d);
-    this.s = { yaw: S(0, 1), pit: S(0, 1), zoom: S(4.75, 1), sx: S(0, .9), sy: S(.17, .9), any: S(0, .5), think: S(0, .5), panel: S(0, .4), open: S(0, 1.15) };
+    this.s = { yaw: S(0, 1), pit: S(0, 1), zoom: S(5.28, 1), sx: S(0, .9), sy: S(.53, .9), names: S(0, .5), any: S(0, .5), think: S(0, .5), panel: S(0, .4), open: S(0, 1.15) };
     this.sp = new Map(); this.lab = new Map(); this.boot = 0; this.wave = -1; this.waveAt = 0; this.at = [0, 0, 1]; this.key = ''; this.mix = 1;
     this.lm = e.lineMaterial(INNER); this.pm = e.pointMaterial(INNER); this.sl = e.lineMaterial(SHELL); this.spm = e.pointMaterial(SHELL); this.pl = e.lineMaterial(); this.R = e.batch('line');
     this.art = null; this.old = null;
@@ -199,7 +212,7 @@ class Cortex {
   approved(index) { this.wave = 0; this.waveAt = Math.max(0, index); this.pan.classList.add('decided'); }
   spring(id) { let x = this.sp.get(id); if (!x) { x = { foc: new Spring(0, .6), hot: new Spring(0, .9) }; this.sp.set(id, x); } return x; }
   update(dt, calm) {
-    const { e, live, s, art } = this, shown = live.shown(), f = live.focus(), nm = live.named(), panel = live.panel();
+    const { e, live, s, art } = this, shown = live.shown(), small = live.small, panel = live.card(), f = small ? -1 : live.focus(), nm = live.named();
     this.boot += dt; if (this.wave >= 0) { this.wave += dt * 1.7; if (this.wave > 4 || calm) this.wave = -1; }
     if (this.mix < 1) { this.mix = calm ? 1 : Math.min(1, this.mix + dt / .7); if (this.mix === 1 && this.old) { this.old.free(); this.old = null; } }
     s.any.to = f >= 0 || nm.length ? 1 : 0; s.think.to = live.mode === 'thinking' ? 1 : 0; s.panel.to = panel ? 1 : 0; s.open.to = f >= 0 ? 1 : 0;
@@ -207,17 +220,29 @@ class Cortex {
     // Turn towards whatever he is talking about.
     const look = f >= 0 ? f : nm.length === 1 ? nm[0] : -1, c = art.dirs[look] || null, part = f >= 0 ? .97 : .38, sway = calm ? 0 : Math.sin(this.boot * .21) * .1;
     s.yaw.to = (c ? -Math.atan2(c[0], c[2]) * part : 0) + sway * (f >= 0 ? .5 : 1); s.pit.to = c ? Math.asin(c[1]) * part * .85 : 0;
-    s.zoom.to = f >= 0 ? 3.5 : 4.75; s.sx.to = panel ? -.78 * clamp(e.cssW / e.cssH / 1.6, .6, 1.15) * (f >= 0 ? .92 : 1.1) : 0; s.sy.to = panel ? .16 : .17;
+    s.names.to = live.projects && !small ? 1 : 0;
+    s.zoom.to = small ? 3.25 : f >= 0 ? 4.3 : 5.28; s.sx.to = panel && !small ? -.78 * clamp(e.cssW / e.cssH / 1.6, .6, 1.15) * (f >= 0 ? 1.13 : 1.22) : 0; s.sy.to = small ? 0 : f >= 0 ? .44 : live.projects ? .46 : .53;   // he floats above his words
     if (c && f >= 0) { if (s.open.x < .03) this.at = c; const k = calm ? 1 : Math.min(1, dt * 4); this.at = V.norm(V.add(V.mul(this.at, 1 - k), V.mul(c, k))); }
     for (const k in s) { if (calm || this.fresh && k !== 'open' && k !== 'panel') s[k].snap(s[k].to); else s[k].step(dt); }
     this.fresh = false;
     this.vm = M4.mul(M4.persp(38 * DEG, e.cssW / e.cssH, .1, 40), M4.move(s.sx.x, s.sy.x, -s.zoom.x)); e.view = this.vm; this.md = M4.mul(M4.rx(s.pit.x), M4.ry(s.yaw.x));
     const g = e.project([0, 0, 0]); this.gx = g.x / e.cssW; this.gy = 1 - g.y / e.cssH;
-    this.cap.update(live); this.labels(dt, f, nm, shown, calm); this.side(panel);
+    this.cap.update(live, calm); if (!small) this.labels(dt, f, nm, shown, calm); this.side(panel); this.arrange(small);
+  }
+  // The captions sit under the sphere, or beside it in the strip. An approval in work mode stands on the strip.
+  arrange(small) {
+    const el = this.cap.el, gl = this.e.canvas, H = innerHeight, set = (n, k, v) => { if (n.style[k] !== v) n.style[k] = v; };
+    if (small) {
+      set(el, 'left', ''); set(el, 'top', ''); const r = el.getBoundingClientRect();
+      set(gl, 'left', r.left + 2 + 'px'); set(gl, 'top', Math.round(r.top + (r.height - 146) / 2) + 'px'); set(this.pan, 'bottom', Math.round(H - r.top + 14) + 'px');
+    } else {
+      set(gl, 'left', ''); set(gl, 'top', ''); set(this.pan, 'bottom', '');
+      set(el, 'left', (this.gx * innerWidth).toFixed(1) + 'px'); set(el, 'top', Math.round(Math.min(H * .735, H - el.offsetHeight - 30)) + 'px');
+    }
   }
   // Names around the sphere, kept clear of it, of each other and of the caption.
   labels(dt, f, nm, shown, calm) {
-    const e = this.e, o = e.project([0, 0, 0]), W = e.cssW, H = e.cssH, R = Math.min(H * .375, W * .27), edge = e.project([1.04, 0, 0]), Rs = Math.abs(edge.x - o.x), top = 44, bottom = H - 200, panel = this.live.panel();
+    const e = this.e, o = e.project([0, 0, 0]), W = e.cssW, H = e.cssH, R = Math.min(H * .375, W * .27), edge = e.project([1.04, 0, 0]), Rs = Math.abs(edge.x - o.x), top = 38, bottom = H * .735 - 48, panel = this.live.panel(), there = clamp(this.s.names.x);
     const seen = new Set(), counts = {}; shown.forEach(s => counts[s.project] = (counts[s.project] || 0) + 1);
     const items = shown.map((ses, i) => {
       seen.add(ses.id); let it = this.lab.get(ses.id);
@@ -243,9 +268,9 @@ class Cortex {
       const half = Math.sqrt(Math.max(0, Rs * Rs - (m.y - o.y) ** 2));
       let x = m.side ? o.x + m.side * Math.max(Math.abs(m.dx) * R * 1.18, half + 34) : o.x + m.dx * R * 1.18;
       if (m.side && (m.side > 0 ? W - x : x) - 14 < 180) x = m.side > 0 ? W - 194 : 194;
-      if (m.extra) { this.more.style.transform = `translate(${x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(0,-50%)`; this.more.style.opacity = (panel ? 0 : calm ? 1 : clamp(this.boot * 1.3 - 1)).toFixed(2); continue; }
+      if (m.extra) { this.more.style.transform = `translate(${x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(0,-50%)`; this.more.style.opacity = (panel ? 0 : there * (calm ? 1 : clamp(this.boot * 1.3 - 1))).toFixed(2); continue; }
       const it = m.it, k = it.x === null || calm ? 1 : Math.min(1, dt * 9); it.x = it.x === null ? x : lerp(it.x, x, k); it.y = k === 1 ? m.y : lerp(it.y, m.y, k);
-      const named = nm.includes(m.i), show = (panel ? 0 : nm.length && !named ? .6 : 1) * (calm ? 1 : clamp(this.boot * 1.3 - 1 - m.i * .06));
+      const named = nm.includes(m.i), show = there * (panel ? 0 : nm.length && !named ? .6 : 1) * (calm ? 1 : clamp(this.boot * 1.3 - 1 - m.i * .06));
       it.el.style.transform = `translate(${it.x.toFixed(1)}px,${it.y.toFixed(1)}px) translate(${m.side === 0 ? -50 : m.side > 0 ? 0 : -100}%,-50%)`; it.el.style.textAlign = m.side === 0 ? 'center' : m.side > 0 ? 'left' : 'right'; it.el.style.opacity = show.toFixed(2);
       const ex = it.x - m.side * 10, ey = m.side === 0 ? it.y + (it.y < o.y ? m.h / 2 + 2 : -m.h / 2 - 2) : it.y, a = m.a;
       it.path.setAttribute('d', `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${(m.side === 0 ? a.x : ex - m.side * 24).toFixed(1)} ${ey.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`); it.path.style.opacity = (show * .55).toFixed(2); it.path.setAttribute('class', shown[m.i].state);

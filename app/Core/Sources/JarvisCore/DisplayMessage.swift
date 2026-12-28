@@ -4,6 +4,7 @@ import Foundation
 public enum DisplayMessage: Equatable, Sendable {
     case sessions([SessionFact]), listening, level(Float), heard(String), thinking(claude: Bool, by: String? = nil)
     case speaking(Reply, Spoken, loudness: [Float]), news(String), idle
+    case view(small: Bool)      // work mode: a slim strip over the owner's work
 
     /// The exact text the page receives. Dates are milliseconds since 1970. Missing values are left out.
     public func json() -> String {
@@ -43,6 +44,8 @@ public enum DisplayMessage: Equatable, Sendable {
             return ["type": "news", "text": text]
         case .idle:
             return ["type": "idle"]
+        case .view(let small):
+            return ["type": "view", "small": small]
         }
     }
 

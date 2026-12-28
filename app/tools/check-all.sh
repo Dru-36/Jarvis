@@ -60,9 +60,12 @@ if [ "${1:-}" != quick ]; then
   # These two are timed, so nothing else runs beside them.
   alone Voice
   alone Ears
-  /usr/bin/python3 "$here/../Display/tests/check.py" --out "$work/display" behaviour >"$work/display.txt" 2>&1
-  say_result $? "Display: $(grep -c '^ok' "$work/display.txt") checks of the page"
-  grep '^FAIL' "$work/display.txt"
+  # The normal view and work mode, side by side.
+  /usr/bin/python3 "$here/../Display/tests/check.py" --out "$work/display" behaviour >"$work/display.txt" 2>&1 & page=$!
+  /usr/bin/python3 "$here/../Display/tests/check.py" --out "$work/strip" work >"$work/strip.txt" 2>&1; strip=$?
+  wait $page; say_result $? "Display: $(grep -c '^ok' "$work/display.txt") checks of the page"
+  say_result $strip "Display: $(grep -c '^ok' "$work/strip.txt") checks of work mode"
+  grep -h '^FAIL' "$work/display.txt" "$work/strip.txt"
 fi
 
 echo "The whole path, with nothing on the screen:"
@@ -100,6 +103,7 @@ if [ "$1" = agents ]; then exec cat "{w}/agents.json"; fi
 IFS= read -r line || exit 0
 case "$*" in *"You sort what a person asked"*)      # the judge: he sees the question first, without any file
   printf '%s\\n' "$PWD $* $line" >> "{w}/claude-judged"
+  sleep 2       # as long as the real one may take, so a question that goes on after a pause can still take him back
   cat <<'E'
 {word("DEEP")}
 {json.dumps({"type": "result", "is_error": False})}
@@ -118,7 +122,8 @@ for name, text in (("other", "Hey Travis, are you coming later?"), ("name", "Hey
                    ("quick", "What's running?"), ("changes", "What changed in kite shop? Go on."),
                    ("deep", "Why does kite shop [[slnc 2500]] stop after four tries? Go on."),
                    ("keep", "Remember that the garden is for my mother."), ("find", "What did I tell you about my mother?"),
-                   ("idea", "I want to build a small app for my garden."), ("yes", "Yes please.")):
+                   ("idea", "Let me think out loud. I want to build a small app for my garden."), ("yes", "Yes please."),
+                   ("plain", "I had a long day in the garden.")):
     wav = f"{w}/{name}.wav"
     subprocess.run(["/usr/bin/say", "-v", "Daniel", "-o", wav, "--file-format=WAVE", "--data-format=LEI16@22050", text], check=True)
     (calls if name in ("other", "name", "breath") else asks).append({"wav": wav, "note": name})
@@ -212,24 +217,30 @@ day = [f for f in os.listdir(brain + "/Inbox")] if os.path.isdir(brain + "/Inbox
 check(len(day) == 1 and open(brain + "/Inbox/" + day[0]).read().count("^j-") == 1, "one line in the made-up notes, and nothing else")
 check(open(brain + "/Balcony.md").read() == "The garden faces north.\n", "a note of the owner's own is as it was")
 idea, yes = (asks.get(k, none) for k in ("idea", "yes"))
-check(said(idea) == "Shall I answer, sir?" and not idea["claude"], "an idea without a closing phrase, he offers: " + said(idea))
+check(said(idea) == "Shall I answer, sir?" and not idea["claude"], f"thinking out loud he is left to talk, and then offers (heard: {idea['heard']}): " + said(idea))
 check(said(yes).startswith("The courier") and yes["claude"], f"and answers it after (heard: {yes['heard']}): " + said(yes))
+plain = asks.get("plain", none)
+check(said(plain).startswith("The courier") and plain["claude"], f"a plain statement is answered without a phrase (heard: {plain['heard']})"
+      + (f", {plain['sound'] - plain['up']:.2f} s after the last word, 2 s of it the stand-in judge" if "sound" in plain else ""))
 check(all(m["claude"] for m in deep["said"]) and not any(m["claude"] for m in quick["said"]), "each answer says whether Claude gave it")
 for name, a in (("quick", quick), ("changes", changes), ("deep", deep)):
     order = [t for i, t in enumerate(a["types"]) if t in ("listening", "thinking", "speaking", "idle") and (not i or a["types"][i - 1] != t)]
+    if name == "deep":      # the pause in it: he had begun to think, and listened on
+        check(order[:2] == ["thinking", "listening"], "a question that goes on after a pause takes him back")
+        order = order[2:]
     check(order[:3] == ["thinking", "speaking", "listening"] or order[:4] == ["thinking", "speaking", "thinking", "speaking"] and "listening" in order,
           f"{name}: the display thinks, speaks and listens again")
     check(a["own"] and "sound" in a and all(m["words"] and m["loudness"] for m in a["said"]), f"{name}: his own voice, with timed words"
           + (f", {a['sound'] - a['up']:.2f} s after the last word" if "sound" in a else ""))
 asked = open(w + "/claude-asked").read().splitlines() if os.path.exists(w + "/claude-asked") else []
-check(len(asked) == 2 and "garden" in asked[1] and "yes" not in asked[1].lower().split("</facts>")[-1], f"Claude was asked twice: the idea without the yes, and the question after a pause of 2.5 seconds in the question ({len(asked)})")
+check(len(asked) == 3 and "kite" in asked[0].lower() and "tries" in asked[0].lower() and "garden" in asked[1] and "yes" not in asked[1].lower().split("</facts>")[-1], f"Claude was asked three times: the whole question in spite of its pause, the idea without the yes, and the statement ({[json.loads(x)['message']['content'][0]['text'].split('</facts>')[-1].strip() for x in asked]})")
 told = "".join(asked)
 check("faces north" in told and "for my mother" in told and "zebra" not in told, "Claude got the notes that fit, and nothing from the folder Private")
 judged = open(w + "/claude-judged").read() if os.path.exists(w + "/claude-judged") else ""
-check(judged.count("You sort what a person asked") == 2 and "--model claude-opus-5-6" in judged and "code/kite-shop" not in judged and "zebra" not in judged and "north" not in judged,
-      "the judge saw both questions first, without files or notes")
+check(judged.count("You sort what a person asked") == 4 and "--model claude-opus-5-6" in judged and "code/kite-shop" not in judged and "zebra" not in judged and "north" not in judged,
+      "the judge saw each question first, and the broken-off half, without files or notes")
 ran = open(w + "/claude-ran").read().split() if asked else []
-check(ran[:1] == [w + "/code/kite-shop"] and len(ran) == 2 and "kite" not in ran[1], "Claude ran in the project's folder, but not for the idea")
+check(ran[:1] == [w + "/code/kite-shop"] and len(ran) == 3 and "kite" not in "".join(ran[1:]), "Claude ran in the project's folder, but not for the idea")
 rest = next((i for i, e in enumerate(log) if e["what"] == "resting"), len(log))
 news = log[rest:]
 check([e["text"] for e in news if e["what"] == "caption"] == ["Tide clock has finished."] and not any(e["what"] == "caption" for e in log[:rest]),

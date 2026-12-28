@@ -1,7 +1,7 @@
 """Checks the built page the way the app uses it: messages go in through jarvis.receive, the page's own
 animation loop does all the drawing, and the test only looks.
 
-python3 check.py [--out FOLDER] [layout] [behaviour] [speed] [safari]     (no names means all four)
+python3 check.py [--out FOLDER] [layout] [behaviour] [work] [speed] [safari]     (no names means all five)
 """
 import json
 import pathlib
@@ -22,7 +22,7 @@ if "--out" in args:
     out = pathlib.Path(args[i + 1])
     del args[i:i + 2]
 out.mkdir(parents=True, exist_ok=True)
-parts = args or ["layout", "behaviour", "speed", "safari"]
+parts = args or ["layout", "behaviour", "work", "speed", "safari"]
 
 subprocess.run([sys.executable, str(here.parent / "build.py")], check=True, stdout=subprocess.DEVNULL)
 url = "file://" + str(here.parent / "display.html")
@@ -73,7 +73,7 @@ const box = [], seen = e => { for (let n = e; n && n !== document.body; n = n.pa
 const add = (name, e) => { if (e && seen(e) && e.textContent.trim()) { const r = e.getBoundingClientRect(); box.push({ name, x: r.x, y: r.y, w: r.width, h: r.height }); } };
 document.querySelectorAll('.m-l').forEach((e, i) => add('label ' + e.querySelector('b').textContent, e));
 add('more', document.querySelector('.m-more')); add('panel', document.querySelector('.m-panel'));
-const him = document.querySelector('.cap .him'); if (him && him.querySelector('span.on')) add('caption', him); add('you', document.querySelector('.cap .you')); add('mark', document.querySelector('.cap .mark'));
+const him = document.querySelector('.cap .him'); if (him && him.querySelector('span.on')) add('caption', him); for (const n of ['voice', 'was', 'you', 'mark', 'hint']) add(n, document.querySelector('.cap .' + n));
 let small = [], cut = [];
 document.querySelectorAll('#words *').forEach(e => { if (!e.childNodes.length || !seen(e) || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return; if (parseFloat(getComputedStyle(e).fontSize) < 13) small.push(e.textContent); });
 const p = document.querySelector('.m-panel'); if (p && seen(p)) { if (p.scrollWidth > p.clientWidth + 1) cut.push('panel is wider than its space'); if (p.scrollHeight > p.clientHeight + 1) cut.push('panel is taller than its space'); }
@@ -120,6 +120,7 @@ def layout():
             for n in (0, 1, 5, 8, 12):
                 sessions(c, n)
                 send(c, M["listening"])
+                send(c, {**M["overview"], "text": "Here they are.", "words": [], "loudness": []})
                 send(c, M["idle"])
                 picture(c, f"{tag}-idle-{n}", 2.6)
                 got = stats(c)
@@ -143,7 +144,82 @@ def layout():
             picture(c, f"{tag}-session-12", 3.0)
             send(c, M["listening"]); send(c, M["idle"]); send(c, M["news"])
             picture(c, f"{tag}-news", 2.0)
+            for name, text in LONG.items():
+                send(c, M["listening"]); send(c, {"type": "heard", "text": ASKED}); send(c, {"type": "thinking", "claude": False, "by": "Groq"})
+                if name == "one":
+                    picture(c, f"{tag}-asking", .8)
+                send(c, {"type": "speaking", "text": text, "claude": False, "by": "Groq", "panel": {"kind": "none"}})
+                picture(c, f"{tag}-answer-{name}", 1.6)
+                check(labels(c) == 0, f"{tag}: a general answer ({name}) shows no project names")
+                send(c, M["idle"])
+                picture(c, f"{tag}-answered-{name}", 1.0)
             finish(c, tag)
+
+
+ASKED = "Hey, why do cats purr when they sit on the keyboard and I'm trying to work?"
+LONG = {"one": "To show they're content, sir. Or to calm themselves, much like a hummed tune.",
+        "four": "A purr starts in the brain, which makes the muscles of the voice box twitch some twenty-five times a second. Each twitch opens and closes "
+                "the gap between the vocal cords, so the breath flutters both in and out. Cats do it when they are content, but also when they are hurt "
+                "or frightened, perhaps because it calms them. Some researchers think the slow vibration even helps bones to mend, though that is far from proven.",
+        "endless": "word " * 110}
+
+
+def labels(c):
+    return c.run("return [...document.querySelectorAll('.m-l')].filter(e => { const s = getComputedStyle(e); return s.display !== 'none' && +s.opacity > .05; }).length")
+
+
+def work():
+    """Work mode: the slim strip over the owner's own work."""
+    him = "return document.querySelector('.cap .him').textContent"
+    for w, h in ((1470, 919), (1280, 720), (1728, 1000)):
+        tag = f"work-{w}x{h}"
+        with Chrome() as c:
+            start(c, w, h)
+            sessions(c, 5)
+            c.run("jarvis.floor(70)")
+            send(c, {"type": "view", "small": True})
+            check(stats(c)["frames"] == 0, f"{tag}: choosing the view alone does not wake him")
+            send(c, M["listening"]); send(c, M["level"]); send(c, M["heard"])
+            picture(c, f"{tag}-listening", 1.2)
+            strip = "const r = document.querySelector('.cap').getBoundingClientRect(); return [r.x, r.y, r.width, r.height, innerWidth, innerHeight]"
+            x, y, sw, sh, iw, ih = c.run(strip)
+            check(sw <= 700 and sh <= 190 and abs(x + sw / 2 - iw / 2) < 1 and abs(ih - y - sh - 86) < 1, f"{tag}: a slim strip in the middle, clear of the Dock ({sw:.0f}x{sh:.0f})")
+            check(first_alpha(c.png()) == 255, f"{tag}: the owner's own work is not darkened")
+            for name, text in LONG.items():
+                send(c, M["listening"]); send(c, {"type": "heard", "text": ASKED}); send(c, {"type": "thinking", "claude": False, "by": "Groq"})
+                if name == "one":
+                    picture(c, f"{tag}-asking", .8)
+                send(c, {"type": "speaking", "text": text, "claude": False, "by": "Groq", "panel": {"kind": "none"}})
+                picture(c, f"{tag}-answer-{name}", 1.6)
+                send(c, M["idle"])
+                picture(c, f"{tag}-answered-{name}", 1.0)
+                check(c.run(strip)[3] <= 190, f"{tag}: the strip stays slim with the answer '{name}' ({c.run(strip)[3]:.0f} high)")
+            rects = [json.loads(t) for t in c.run("return jarvis.sent") if '"shape"' in t][-1]["rects"]
+            check(len(rects) == 1 and abs(rects[0][2] - sw) < 3, f"{tag}: the strip catches clicks and nothing else does ({rects})")
+            send(c, M["session"])
+            picture(c, f"{tag}-session", 1.6)
+            check(c.run("return getComputedStyle(document.querySelector('.m-panel')).visibility") == "hidden" and labels(c) == 0, f"{tag}: no panel and no names in the strip")
+            long = json.loads(json.dumps(M["approval"]))
+            long["panel"]["approval"].update(exact="rm -rf build && echo " + "very-long-argument " * 60, claim="Cleans the build folder. " * 12)
+            for name, m in (("approval", M["approval"]), ("approval-long", long)):
+                send(c, M["listening"]); send(c, m)
+                picture(c, f"{tag}-{name}", 2.0)
+                yes = c.run("const r = document.querySelector('.yes').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]")
+                rects = [json.loads(t) for t in c.run("return jarvis.sent") if '"shape"' in t][-1]["rects"]
+                check(any(a <= yes[0] <= a + d and b <= yes[1] <= b + e for a, b, d, e in rects) and c.run(f"return document.elementFromPoint({yes[0]}, {yes[1]}).className") == "yes",
+                      f"{tag}: {name} has a button that can be clicked")
+            send(c, {"type": "view", "small": False})
+            send(c, M["overview"])
+            picture(c, f"{tag}-back", 2.4)
+            check(224 <= stage_alpha(c) <= 255 and c.run("return document.getElementById('gl').getBoundingClientRect().width") == w and labels(c) == 5, f"{tag}: back in the normal view everything is there again")
+            send(c, {"type": "view", "small": True}); send(c, M["idle"]); time.sleep(9.5)
+            a = stats(c)["frames"]; time.sleep(.5)
+            check(not stats(c)["visible"] and stats(c)["frames"] == a, f"{tag}: the strip goes too when nobody talks")
+            finish(c, tag)
+
+
+def stage_alpha(c):
+    return first_alpha(c.png())
 
 
 def behaviour():
@@ -159,29 +235,41 @@ def behaviour():
         a = first_alpha(c.png())
         check(224 <= a <= 232, f"shown, the dark veil is 88% (alpha {a} of 255)")
 
-        mark = "const e = document.querySelector('.cap .mark'); return !!e && getComputedStyle(e).display !== 'none'"
-        for name, claude in (("session", True), ("overview", False), ("session", True), ("approval", False)):
+        mark = "const e = document.querySelector('.cap .mark'); return !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).opacity === '1' ? e.textContent : ''"
+        who = "return document.querySelector('.cap .voice span').textContent"
+        for name, by in (("session", "From Claude"), ("overview", ""), ("session", "From Claude"), ("approval", "")):
             send(c, M[name])
             time.sleep(.5)
-            check(c.run(mark) == claude, f"the Claude mark is {'shown' if claude else 'hidden'} when claude is {str(claude).lower()} ({name})")
+            check(c.run(mark) == "" and c.run(who) == "Jarvis", f"while he speaks nobody else is named ({name})")
+            send(c, M["idle"]); time.sleep(.9)
+            check(c.run(mark) == by, f"afterwards the maker reads '{by}' ({name}: '{c.run(mark)}')")
 
+        for message, says in (({"type": "thinking", "claude": False, "by": "Groq"}, "Asking Groq"), ({"type": "thinking", "claude": True}, "Asking Claude"), ({"type": "thinking", "claude": False}, "Thinking"), (M["listening"], "Listening")):
+            send(c, message); time.sleep(.3)
+            check(c.run(who) == says and c.run(mark) == "", f"he says '{says}' ({c.run(who)})")
+        send(c, M["heard"]); time.sleep(.2)
+        check(c.run(who) == "You", "while the owner talks it reads 'You'")
+
+        # An answer comes in sentences. They stand together while they fit, under the question.
+        part = lambda text, **more: {"type": "speaking", "text": text, "claude": False, "by": "Groq", "panel": {"kind": "none"}, **more}
+        texts = "return ['was', 'you', 'him'].map(n => { const e = document.querySelector('.cap .' + n); return getComputedStyle(e).display === 'none' ? '' : e.textContent; })"
         send(c, {"type": "thinking", "claude": False, "by": "Groq"})
-        time.sleep(.5)
-        check(c.run(mark) and c.run("return document.querySelector('.mark').textContent") == "From Groq", "an answer from Groq says so, and not Claude")
-        for claude in (True, False):
-            send(c, M["listening"])
-            time.sleep(.3)
-            check(not c.run(mark), "the Claude mark is hidden while listening")
-            send(c, {"type": "thinking", "claude": False})
-            time.sleep(.3)
-            send(c, {"type": "thinking", "claude": claude})
-            time.sleep(.5)
-            check(c.run(mark) == claude, f"while thinking, the Claude mark is {'shown' if claude else 'hidden'} when claude is {str(claude).lower()}")
+        send(c, part("Because of the air, sir.")); time.sleep(.3)
+        check(c.run(texts) == ["", "what's happening in ledger", "Because of the air, sir."], f"the question stays above the answer ({c.run(texts)})")
+        send(c, part("Blue light scatters most.")); time.sleep(.3)
+        check(c.run(texts)[2] == "Because of the air, sir. Blue light scatters most.", f"the next sentence joins the first ({c.run(texts)[2]})")
+        send(c, part("The rest of it goes straight on, which is why the sun itself looks yellow and why the sky turns red when the light has a long way to go through all of that air.")); time.sleep(.3)
+        check(c.run(texts)[2].startswith("The rest of it"), "a sentence that doesn't fit begins a new caption")
+        send(c, M["idle"]); send(c, M["listening"]); send(c, {"type": "heard", "text": "and at night"}); time.sleep(.3)
+        got = c.run(texts)
+        check(got[0].startswith("The rest of it") and got[1:] == ["and at night", ""], f"his last words stay, dimmed, over the next question ({got})")
+        send(c, {"type": "thinking", "claude": False}); send(c, part("Then there is no light to scatter.")); time.sleep(.3)
+        check(c.run(texts) == ["", "and at night", "Then there is no light to scatter."], "and go when he answers it")
 
         # In a conversation his last answer stays while he listens, until the owner says something new.
         shown = "const v = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.textContent !== '' }; return [v('.cap .him'), v('.cap .you'), jarvis.scene.live.panel() !== null]"
         send(c, M["session"]); time.sleep(.3); send(c, M["listening"]); time.sleep(.3)
-        check(c.run(shown) == [True, False, True] and stats(c)["mode"] == "listening", f"his answer and panel stay while he listens ({c.run(shown)})")
+        check(c.run(shown) == [True, True, True] and stats(c)["mode"] == "listening", f"the question, his answer and panel stay while he listens ({c.run(shown)})")
         idea = " ".join(f"word{i}" for i in range(400))
         send(c, {"type": "heard", "text": idea}); time.sleep(.3)
         check(c.run(shown) == [False, True, False], f"they go when the owner talks again ({c.run(shown)})")
@@ -227,7 +315,7 @@ def behaviour():
         for name, title in nasty.items():
             one = dict(M["sessions"]["5"][0], title=title, project=title, doing=title)
             send(c, {"type": "sessions", "list": [one] + M["sessions"]["5"][1:]})
-            send(c, M["listening"]); send(c, M["idle"])
+            send(c, M["listening"]); send(c, {**M["overview"], "text": "Here they are.", "words": [], "loudness": []}); send(c, M["idle"])
             time.sleep(1.8)
             label = c.run("return [...document.querySelectorAll('.m-l b')].map(e => e.textContent)")
             check(title in label, f"title '{name}' shows on its label as plain text")
@@ -300,14 +388,15 @@ def speed():
              "return { p50: t[t.length >> 1], p95: t[Math.floor(t.length * .95)], max: t[t.length - 1], n: t.length }")
     with Chrome() as c:
         start(c, 1470, 919, 2)
-        for name, n, kind in (("5 sessions, speaking", 5, "overview"), ("8 sessions, speaking", 8, "overview"), ("session open, speaking", 5, "session")):
+        for name, n, kind in (("5 sessions, speaking", 5, "overview"), ("the strip, speaking", 5, "strip"), ("8 sessions, speaking", 8, "overview"), ("session open, speaking", 5, "session")):
             sessions(c, n)
             send(c, M["listening"])
-            send(c, M[kind])
+            send(c, {"type": "view", "small": kind == "strip"})
+            send(c, M["overview" if kind == "strip" else kind])
             time.sleep(1.6)
             r = c.run(probe % 300)
             s = stats(c)
-            check(r["p95"] < 20 and s["mode"] == "speaking" and s["dpr"] == 2,
+            check(r["p95"] < 20 and s["mode"] == "speaking" and s["dpr"] == (1.5 if kind == "strip" else 2),
                   f"{name} at 1470x919 Retina: median {r['p50']:.1f} ms, 95% under {r['p95']:.1f} ms, slowest {r['max']:.1f} ms, dpr {s['dpr']}")
         finish(c, "speed")
 
@@ -325,6 +414,8 @@ def safari():
         for kind in ("overview", "session", "waiting", "approval"):
             steps.append({"js": call({"type": "sessions", "list": M["sessions"]["5"]}) + call(M["listening"]) + "return 1", "wait": .6})
             steps.append({"js": call(M[kind]) + "return 1", "wait": 3.4, "shot": f"safari-{kind}"})
+        for small, name in ((True, "strip"), (False, "back")):
+            steps.append({"js": call({"type": "view", "small": small}) + call(M["listening"]) + call(M["heard"]) + call(M["overview"]) + "return 1", "wait": 2.5, "shot": f"safari-{name}"})
         steps.append({"js": "const a = jarvis.frames; await new Promise(r => setTimeout(r, 1000)); return jarvis.frames - a"})
         steps.append({"js": "return 'dpr ' + jarvis.stats().dpr + ' of ' + devicePixelRatio + ', ' + document.visibilityState"})
         steps.append({"js": call(M["idle"]) + "return 1", "wait": 10})
@@ -344,7 +435,7 @@ def safari():
 
 
 for part in parts:
-    {"layout": layout, "behaviour": behaviour, "speed": speed, "safari": safari}[part]()
+    {"layout": layout, "behaviour": behaviour, "work": work, "speed": speed, "safari": safari}[part]()
 print(f"pictures in {out}")
 print("ALL CHECKS PASSED" if not failures else f"{len(failures)} CHECKS FAILED")
 sys.exit(1 if failures else 0)

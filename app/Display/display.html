@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-Den7SBhSLvCj8j8dvwBilrxQdOxzAWHAOF7j3Yjq5ME='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-AiMWtHBSmn/GEwnIxDfVKQ0D2bcyOcqlcBkOS+L8DEQ='">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jarvis</title>
 <style>/* The see-through page, and the behaviour shared by captions. */
@@ -18,10 +18,10 @@ button:disabled { cursor: default; opacity: .45; }
 .shown #stage { opacity: 1; visibility: visible; transition: opacity 320ms ease; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .layer { position: absolute; inset: 0; overflow: hidden; }
-.cap { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
-.cap p { margin: 0 auto; text-wrap: balance; }
-.cap .him span { opacity: 0; transition: opacity 160ms ease; } .cap .him span.on { opacity: 1; }
-.cap[data-mode=listening] .him, .cap[data-mode=thinking] .him, .cap[data-mode=speaking] .you, .cap[data-mode=idle] .you { display: none; }
+.cap { position: absolute; pointer-events: none; }
+.cap p { margin: 0; } .cap p:empty { display: none; }
+.cap .him span { opacity: .28; transition: opacity 220ms ease; } .cap .him span.on { opacity: 1; }
+.cap[data-mode=listening] .him, .cap[data-mode=thinking] .him { display: none; }
 dl, dt, dd { margin: 0; } ins, del { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { #stage, .shown #stage { transition: none; } .cap .him span { transition: none; } }
 
@@ -64,20 +64,42 @@ dl, dt, dd { margin: 0; } ins, del { text-decoration: none; }
 .m-panel .yes:active, .m-panel .no:active { transform: scale(.97); }
 .m-panel .or { color: #d9a876; font-size: 16px; }
 
-.mind .cap { bottom: 6%; font-size: 31px; line-height: 1.28; font-weight: 300; text-shadow: 0 0 6px #0c0304, 0 0 16px #0c0304; }
-.mind .cap .him { width: fit-content; max-width: min(30em, 88%); color: #fff6ea; pointer-events: auto; unicode-bidi: plaintext; overflow-wrap: anywhere; }
-.mind .cap .you { max-width: min(30em, 88%); color: #e3a28a; unicode-bidi: plaintext; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.mind .cap .mark { display: flex; justify-content: center; align-items: center; gap: 9px; font-size: 15px; letter-spacing: .02em; color: #e8b483; margin-bottom: 8px; }
-.mind .cap .hint { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; font-size: 16px; line-height: 1.3; color: #e8b483; opacity: 0; transition: opacity 200ms ease-out; }
+/* Under him: who has the turn, your question, his answer. */
+.mind .cap { width: min(540px, 90%); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; text-shadow: 0 0 6px #0c0304, 0 0 16px #0c0304; }
+.mind .cap p { max-width: 100%; text-wrap: pretty; unicode-bidi: plaintext; overflow-wrap: anywhere; }
+.mind .cap::before { content: ""; position: absolute; inset: -34px -130px; z-index: -1; background: radial-gradient(closest-side, #0e0705d9 45%, #0e070500); }
+.small .cap::before { display: none; }
+.mind .voice { display: flex; align-items: center; gap: 14px; font-size: 16px; line-height: 24px; color: #e8b483; }
+.mind .bars { display: flex; align-items: center; gap: 4px; height: 24px; }
+.mind .bars i { width: 3px; height: 22px; border-radius: 2px; background: #ffc37a; transform: scaleY(.14); }
+.mind .cap[data-who=you] .bars i { background: #e9ab92; }
+.mind .cap .was, .mind .cap .you { font-size: 19px; line-height: 1.36; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mind .cap .you { text-wrap: balance; color: #e9ab92; transition: opacity 400ms ease; } .mind .cap .was { color: #fff6ea; opacity: .6; }
+.mind .cap[data-mode=listening] .you { -webkit-line-clamp: 4; }
+.mind .cap:is([data-mode=speaking], [data-mode=idle]) .you { opacity: .75; }
+.mind .cap p:empty { display: none; }
+.mind .cap .him { font-size: 26px; line-height: 1.36; color: #fff6ea; pointer-events: auto; }
+.mind .cap .mark { font-size: 15px; line-height: 20px; color: #e8b483; margin-top: -6px; opacity: 0; transition: opacity 300ms ease-out; } .mind .cap .mark.on { opacity: 1; transition-delay: 300ms; }
+.mind .cap .hint { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; font-size: 16px; line-height: 20px; color: #e8b483; opacity: 0; transition: opacity 200ms ease-out; }
 .mind .cap .hint.on { opacity: 1; }
-.mind .cap .mark i { width: 7px; height: 7px; background: #ffc37a; transform: rotate(45deg); box-shadow: 0 0 9px #ff9a3c; }
-.mind .cap::before { content: ""; position: absolute; left: 50%; top: 50%; width: 1000px; height: 190px; transform: translate(-50%, -50%); z-index: -1; background: radial-gradient(closest-side, #0e0705b3 20%, #0e070500); }
-.mind .cap:not(:has(.him span, .you:not(:empty)))::before { display: none; }
+
+/* Work mode: a slim strip over the owner's work, with a small sphere in its round end. */
+.small #gl { width: 146px; height: 146px; inset: auto; border-radius: 50%; z-index: 1; pointer-events: none; }
+.small .cap { left: 50%; bottom: var(--floor, 36px); width: min(700px, calc(100% - 48px)); min-height: 150px; border-radius: 75px; background: #0f0703; border: 1px solid #6b3a1b; box-shadow: 0 20px 60px #14080280; padding: 15px 52px 15px 176px; justify-content: center; align-items: flex-start; gap: 4px; text-align: left; text-shadow: none; pointer-events: auto; }
+.small .cap .him { font-size: 22px; line-height: 1.32; } .small .cap .you { font-size: 21px; line-height: 1.32; }
+.small .cap .was, .small .m-l, .small .m-lines, .small .m-more, .small .cap:is([data-mode=speaking], [data-mode=idle]) .you { display: none; }
+.small .cap[data-mode=listening] .you { -webkit-line-clamp: 2; }
+.small .cap .mark { margin-top: 0; }
+.small .cap .hint { position: static; margin: 0; display: none; } .small .cap .hint.on { display: block; }
 
 /* An approval must show its buttons without scrolling, even with a long command on a small screen. */
 .m-panel[data-kind=approval] { top: 44%; max-height: 84%; }
 .m-panel[data-kind=approval] h2 { font-size: clamp(30px, 4.4vh, 40px); }
 .m-panel[data-kind=approval] pre.exact { max-height: 20vh; }
+.small .m-panel[data-kind=approval] { left: 50%; top: auto; width: min(700px, calc(100% - 48px)); max-height: calc(100% - 260px); transform: translateX(-50%); background: #0f0703; border: 1px solid #6b3a1b; border-radius: 22px; box-shadow: 0 20px 60px #14080280; padding: 22px 30px; text-shadow: none; }
+.small .m-panel[data-kind=approval] h2 { font-size: 28px; }
+.small .m-panel[data-kind=approval] pre.exact { max-height: 11vh; }
+.small .m-panel[data-kind=approval] dl { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -460,22 +482,35 @@ class CortexArt {
 
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) { n.textContent = String(text); n.dir = 'auto'; } return n; };
 
-// His words, one short sentence at a time, each word lighting as he says it. Yours appear as you speak.
+// What is being said, like subtitles: who has the turn, your question, and his answer lighting word by word.
+const BARS = 13;
 class Caption {
   constructor(el) {
-    this.el = el; this.you = make('p', 'you'); this.him = make('p', 'him'); this.hint = make('p', 'hint', 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.mark = make('p', 'mark'); this.mark.hidden = true; this.mark.append(make('i'), this.maker = make('span', '', 'From Claude')); el.append(this.mark, this.you, this.him, this.hint); this.key = '';
+    this.el = el; this.key = ''; this.spans = [];
+    const voice = make('div', 'voice'), bars = make('div', 'bars'); bars.setAttribute('aria-hidden', 'true');
+    this.bars = Array.from({ length: BARS }, () => { const b = make('i'); bars.append(b); return b; }); this.who = make('span'); voice.append(bars, this.who);
+    this.was = make('p', 'was'); this.you = make('p', 'you'); this.him = make('p', 'him'); this.mark = make('p', 'mark'); this.hint = make('p', 'hint');
+    el.append(voice, this.was, this.you, this.him, this.mark, this.hint);
   }
-  update(live) {
-    const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking';
-    const you = asking ? live.asked : ''; if (asking && this.you.textContent !== you) this.you.textContent = you;
-    this.el.dataset.mode = live.held ? 'idle' : live.mode;
-    this.mark.hidden = !(live.from && (live.mode !== 'listening' || live.held)); if (live.from && this.maker.textContent !== 'From ' + live.from) this.maker.textContent = 'From ' + live.from;
-    this.hint.classList.toggle('on', live.hint());
+  update(live, calm) {
+    const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
+    const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking', turn = live.turn();
+    this.el.dataset.mode = live.held ? 'idle' : live.mode; this.el.dataset.who = turn;
+    put(this.who, turn === 'you' ? 'You' : turn === 'him' ? 'Jarvis' : live.mode === 'thinking' ? (live.from ? 'Asking ' + live.from : 'Thinking') : live.mode === 'listening' ? 'Listening' : 'Jarvis');
+    const now = clock();
+    this.bars.forEach((b, i) => { const on = calm || !turn ? 0 : live.level * (.35 + .65 * Math.abs(Math.sin(now * (6 + i * 1.3) + i * 2.1))) * (1 - Math.abs(i - 6) / 9); b.style.transform = `scaleY(${(.14 + .86 * clamp(on * 1.3)).toFixed(3)})`; });
+    put(this.you, asking ? live.asked : live.question); put(this.was, asking && live.asked.length < 90 ? live.before : '');
+    put(this.hint, live.small ? 'Say \u201cgo on\u201d and I\u2019ll answer' : 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.hint.classList.toggle('on', live.hint());
+    this.mark.hidden = !live.from || asking; put(this.mark, live.from ? 'From ' + live.from : ''); this.mark.classList.toggle('on', live.mode !== 'speaking');
     if (asking) { this.key = ''; return; }
     const W = live.words; if (!W.length) { this.him.textContent = ''; this.key = ''; return; }
-    const cur = Math.max(0, live.word); let c = live.chunks.length - 1; while (c > 0 && live.chunks[c] > cur) c--;
-    const from = live.chunks[c] || 0, to = live.chunks[c + 1] ?? W.length, key = live.say + ':' + from;
-    if (this.key !== key) { this.key = key; this.him.textContent = ''; this.him.dir = 'auto'; this.spans = W.slice(from, to).map((w, i) => { if (i) this.him.append(' '); const s = make('span', '', w.text); s.removeAttribute('dir'); this.him.append(s); return s; }); }
+    const { lead, from, to } = live.page(), key = live.say + ':' + from;
+    if (this.key !== key) {
+      this.key = key; this.him.textContent = ''; this.him.dir = 'auto'; let first = true;
+      const add = (text, on) => { if (!first) this.him.append(' '); first = false; const s = make('span', on ? 'on' : '', text); s.removeAttribute('dir'); this.him.append(s); return s; };
+      for (const w of lead) add(w, true);
+      this.spans = W.slice(from, to).map(w => add(w.text, false));
+    }
     this.spans.forEach((s, i) => s.classList.toggle('on', live.mode !== 'speaking' || i + from <= live.word));
   }
 }
@@ -523,7 +558,7 @@ class Cortex {
   constructor(e, root, live, hooks) {
     Object.assign(this, { e, root, live, hooks });
     const S = (v, r, d) => new Spring(v, r, d);
-    this.s = { yaw: S(0, 1), pit: S(0, 1), zoom: S(4.75, 1), sx: S(0, .9), sy: S(.17, .9), any: S(0, .5), think: S(0, .5), panel: S(0, .4), open: S(0, 1.15) };
+    this.s = { yaw: S(0, 1), pit: S(0, 1), zoom: S(5.28, 1), sx: S(0, .9), sy: S(.53, .9), names: S(0, .5), any: S(0, .5), think: S(0, .5), panel: S(0, .4), open: S(0, 1.15) };
     this.sp = new Map(); this.lab = new Map(); this.boot = 0; this.wave = -1; this.waveAt = 0; this.at = [0, 0, 1]; this.key = ''; this.mix = 1;
     this.lm = e.lineMaterial(INNER); this.pm = e.pointMaterial(INNER); this.sl = e.lineMaterial(SHELL); this.spm = e.pointMaterial(SHELL); this.pl = e.lineMaterial(); this.R = e.batch('line');
     this.art = null; this.old = null;
@@ -544,7 +579,7 @@ class Cortex {
   approved(index) { this.wave = 0; this.waveAt = Math.max(0, index); this.pan.classList.add('decided'); }
   spring(id) { let x = this.sp.get(id); if (!x) { x = { foc: new Spring(0, .6), hot: new Spring(0, .9) }; this.sp.set(id, x); } return x; }
   update(dt, calm) {
-    const { e, live, s, art } = this, shown = live.shown(), f = live.focus(), nm = live.named(), panel = live.panel();
+    const { e, live, s, art } = this, shown = live.shown(), small = live.small, panel = live.card(), f = small ? -1 : live.focus(), nm = live.named();
     this.boot += dt; if (this.wave >= 0) { this.wave += dt * 1.7; if (this.wave > 4 || calm) this.wave = -1; }
     if (this.mix < 1) { this.mix = calm ? 1 : Math.min(1, this.mix + dt / .7); if (this.mix === 1 && this.old) { this.old.free(); this.old = null; } }
     s.any.to = f >= 0 || nm.length ? 1 : 0; s.think.to = live.mode === 'thinking' ? 1 : 0; s.panel.to = panel ? 1 : 0; s.open.to = f >= 0 ? 1 : 0;
@@ -552,17 +587,29 @@ class Cortex {
     // Turn towards whatever he is talking about.
     const look = f >= 0 ? f : nm.length === 1 ? nm[0] : -1, c = art.dirs[look] || null, part = f >= 0 ? .97 : .38, sway = calm ? 0 : Math.sin(this.boot * .21) * .1;
     s.yaw.to = (c ? -Math.atan2(c[0], c[2]) * part : 0) + sway * (f >= 0 ? .5 : 1); s.pit.to = c ? Math.asin(c[1]) * part * .85 : 0;
-    s.zoom.to = f >= 0 ? 3.5 : 4.75; s.sx.to = panel ? -.78 * clamp(e.cssW / e.cssH / 1.6, .6, 1.15) * (f >= 0 ? .92 : 1.1) : 0; s.sy.to = panel ? .16 : .17;
+    s.names.to = live.projects && !small ? 1 : 0;
+    s.zoom.to = small ? 3.25 : f >= 0 ? 4.3 : 5.28; s.sx.to = panel && !small ? -.78 * clamp(e.cssW / e.cssH / 1.6, .6, 1.15) * (f >= 0 ? 1.13 : 1.22) : 0; s.sy.to = small ? 0 : f >= 0 ? .44 : live.projects ? .46 : .53;   // he floats above his words
     if (c && f >= 0) { if (s.open.x < .03) this.at = c; const k = calm ? 1 : Math.min(1, dt * 4); this.at = V.norm(V.add(V.mul(this.at, 1 - k), V.mul(c, k))); }
     for (const k in s) { if (calm || this.fresh && k !== 'open' && k !== 'panel') s[k].snap(s[k].to); else s[k].step(dt); }
     this.fresh = false;
     this.vm = M4.mul(M4.persp(38 * DEG, e.cssW / e.cssH, .1, 40), M4.move(s.sx.x, s.sy.x, -s.zoom.x)); e.view = this.vm; this.md = M4.mul(M4.rx(s.pit.x), M4.ry(s.yaw.x));
     const g = e.project([0, 0, 0]); this.gx = g.x / e.cssW; this.gy = 1 - g.y / e.cssH;
-    this.cap.update(live); this.labels(dt, f, nm, shown, calm); this.side(panel);
+    this.cap.update(live, calm); if (!small) this.labels(dt, f, nm, shown, calm); this.side(panel); this.arrange(small);
+  }
+  // The captions sit under the sphere, or beside it in the strip. An approval in work mode stands on the strip.
+  arrange(small) {
+    const el = this.cap.el, gl = this.e.canvas, H = innerHeight, set = (n, k, v) => { if (n.style[k] !== v) n.style[k] = v; };
+    if (small) {
+      set(el, 'left', ''); set(el, 'top', ''); const r = el.getBoundingClientRect();
+      set(gl, 'left', r.left + 2 + 'px'); set(gl, 'top', Math.round(r.top + (r.height - 146) / 2) + 'px'); set(this.pan, 'bottom', Math.round(H - r.top + 14) + 'px');
+    } else {
+      set(gl, 'left', ''); set(gl, 'top', ''); set(this.pan, 'bottom', '');
+      set(el, 'left', (this.gx * innerWidth).toFixed(1) + 'px'); set(el, 'top', Math.round(Math.min(H * .735, H - el.offsetHeight - 30)) + 'px');
+    }
   }
   // Names around the sphere, kept clear of it, of each other and of the caption.
   labels(dt, f, nm, shown, calm) {
-    const e = this.e, o = e.project([0, 0, 0]), W = e.cssW, H = e.cssH, R = Math.min(H * .375, W * .27), edge = e.project([1.04, 0, 0]), Rs = Math.abs(edge.x - o.x), top = 44, bottom = H - 200, panel = this.live.panel();
+    const e = this.e, o = e.project([0, 0, 0]), W = e.cssW, H = e.cssH, R = Math.min(H * .375, W * .27), edge = e.project([1.04, 0, 0]), Rs = Math.abs(edge.x - o.x), top = 38, bottom = H * .735 - 48, panel = this.live.panel(), there = clamp(this.s.names.x);
     const seen = new Set(), counts = {}; shown.forEach(s => counts[s.project] = (counts[s.project] || 0) + 1);
     const items = shown.map((ses, i) => {
       seen.add(ses.id); let it = this.lab.get(ses.id);
@@ -588,9 +635,9 @@ class Cortex {
       const half = Math.sqrt(Math.max(0, Rs * Rs - (m.y - o.y) ** 2));
       let x = m.side ? o.x + m.side * Math.max(Math.abs(m.dx) * R * 1.18, half + 34) : o.x + m.dx * R * 1.18;
       if (m.side && (m.side > 0 ? W - x : x) - 14 < 180) x = m.side > 0 ? W - 194 : 194;
-      if (m.extra) { this.more.style.transform = `translate(${x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(0,-50%)`; this.more.style.opacity = (panel ? 0 : calm ? 1 : clamp(this.boot * 1.3 - 1)).toFixed(2); continue; }
+      if (m.extra) { this.more.style.transform = `translate(${x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(0,-50%)`; this.more.style.opacity = (panel ? 0 : there * (calm ? 1 : clamp(this.boot * 1.3 - 1))).toFixed(2); continue; }
       const it = m.it, k = it.x === null || calm ? 1 : Math.min(1, dt * 9); it.x = it.x === null ? x : lerp(it.x, x, k); it.y = k === 1 ? m.y : lerp(it.y, m.y, k);
-      const named = nm.includes(m.i), show = (panel ? 0 : nm.length && !named ? .6 : 1) * (calm ? 1 : clamp(this.boot * 1.3 - 1 - m.i * .06));
+      const named = nm.includes(m.i), show = there * (panel ? 0 : nm.length && !named ? .6 : 1) * (calm ? 1 : clamp(this.boot * 1.3 - 1 - m.i * .06));
       it.el.style.transform = `translate(${it.x.toFixed(1)}px,${it.y.toFixed(1)}px) translate(${m.side === 0 ? -50 : m.side > 0 ? 0 : -100}%,-50%)`; it.el.style.textAlign = m.side === 0 ? 'center' : m.side > 0 ? 'left' : 'right'; it.el.style.opacity = show.toFixed(2);
       const ex = it.x - m.side * 10, ey = m.side === 0 ? it.y + (it.y < o.y ? m.h / 2 + 2 : -m.h / 2 - 2) : it.y, a = m.a;
       it.path.setAttribute('d', `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${(m.side === 0 ? a.x : ex - m.side * 24).toFixed(1)} ${ey.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`); it.path.style.opacity = (show * .55).toFixed(2); it.path.setAttribute('class', shown[m.i].state);
@@ -641,11 +688,15 @@ const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 // An idea can take minutes to tell. The newest words are the ones to see.
 const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
 
+// The letters that fit in one caption: four short lines under him, two in the strip.
+const ROOM = { full: 165, small: 92 };
+
 // Who made the answer, when it wasn't he himself.
 const source = m => typeof m.by === 'string' && m.by ? m.by.slice(0, 30) : m.claude === true ? 'Claude' : '';
 
 const live = {
   mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',
+  small: false, projects: false, question: '', before: '', lead: [], joins: false,
   list: [], slots: [], answer: null, done: null, about: null, held: false, said: '', saidAt: 0, cues: new Set(), loud: [], start: 0, end: 0, mic: 0, micAt: 0,
 
   byId(id) { return this.list.find(s => s.id === id); },
@@ -655,6 +706,19 @@ const live = {
     const p = this.answer; if (!p || this.mode === 'listening' && !this.held || this.mode === 'thinking') return null;
     return p.kind === 'session' && p.session || p.kind === 'approval' && p.approval ? p : null;
   },
+  // What stands beside him. The strip has room for nothing but an approval.
+  card() { const p = this.panel(); return this.small && p && p.kind !== 'approval' ? null : p; },
+  // Whose voice it is now.
+  turn() {
+    if (this.mode === 'speaking') return 'him';
+    return this.mode === 'listening' && !this.held && clock() - this.saidAt < 1.2 ? 'you' : '';
+  },
+  // The words on show: what came before in the same breath, and this part of the answer.
+  page() {
+    const cur = Math.max(0, this.word); let c = this.chunks.length - 1; while (c > 0 && this.chunks[c] > cur) c--;
+    return { lead: c ? [] : this.lead, from: this.chunks[c] || 0, to: this.chunks[c + 1] ?? this.words.length };
+  },
+  text() { if (!this.words.length) return ''; const p = this.page(); return [...p.lead, ...this.words.slice(p.from, p.to).map(w => w.text)].join(' '); },
   // The session the panel is about, wherever it sits.
   subject() {
     const p = this.panel(); if (!p) return null;
@@ -713,19 +777,30 @@ const live = {
   // He is waiting for the owner to finish, and says how.
   hint() { return this.mode === 'listening' && !this.held && this.asked !== '' && clock() - this.saidAt > 4; },
   waits() { return !!(this.answer && this.answer.kind === 'approval' && this.done !== (this.answer.approval && this.answer.approval.id)); },
-  clear() { this.held = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
+  clear() { this.held = false; this.question = ''; this.lead = []; this.joins = false; this.projects = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
 
   speak(m) {
     const text = String(m.text || '');
     let words = Array.isArray(m.words) ? m.words.filter(w => w && typeof w.text === 'string') : [];
     if (!words.length && text.trim()) { let t = .1; words = text.trim().split(/\s+/).map(x => { const s = t; t += (x.length + 1) * .06; return { text: x, start: s, end: t }; }); }
-    this.words = words; this.word = -1; this.say++; this.from = source(m); this.asked = '';
+    const from = source(m), size = list => list.reduce((n, w) => n + w.length + 1, 0), room = this.small ? ROOM.small : ROOM.full;
+    const lead = this.joins && from === this.from && this.words.length ? this.text().split(' ') : [];
+    if (this.asked) this.question = this.asked;
+    this.words = words; this.word = -1; this.say++; this.from = from; this.asked = ''; this.before = ''; this.joins = true;
     this.about = typeof m.about === 'string' ? m.about : null; this.answer = m.panel && m.panel.kind !== 'none' ? m.panel : null;
     this.loud = Array.isArray(m.loudness) ? m.loudness : [];
     this.start = clock(); this.end = Math.max(words.length ? words[words.length - 1].end : 0, this.loud.length / 60);
-    // Break what he says into short lines: at sentence ends, and at a comma when a sentence runs long.
-    this.chunks = [0]; let len = 0;
-    words.forEach((w, i) => { len += w.text.length + 1; if (i + 1 < words.length && (/[.?!]$/.test(w.text) || len > 70 && /[,;:]$/.test(w.text) || len > 105)) { this.chunks.push(i + 1); len = 0; } });
+    // Whole sentences share a caption while they fit. Only a sentence too long for one is broken, at a comma if it can be.
+    const parts = [], ends = w => /[.?!]["\u201d\u2019)]?$/.test(w.text); let at = 0;
+    while (at < words.length) {
+      let end = at; while (end + 1 < words.length && !ends(words[end])) end++;
+      const all = size(words.slice(at, end + 1).map(w => w.text)), share = all / Math.ceil(all / room); let len = 0;     // even pieces, so no two words are left over
+      for (let i = at; i <= end; i++) { len += words[i].text.length + 1; if (i === end || share < all && (len > share * .75 && /[,;:]$/.test(words[i].text) || len > share)) { parts.push([at, len]); at = i + 1; len = 0; } }
+    }
+    const before = size(lead); let full = parts.length && before + parts[0][1] <= room ? before : 0;
+    this.lead = full ? lead : []; this.chunks = [0];
+    for (const [i, n] of parts) { if (i && full + n > room) { this.chunks.push(i); full = 0; } full += n; }
+    const said = plain(text); this.projects = !!this.answer || !!this.about || this.shown().some(s => s.project.length > 2 && said.includes(plain(s.project))) || this.lead.length > 0 && this.projects;
     this.done = null; this.held = false; this.mode = 'speaking';
   },
 
@@ -760,19 +835,23 @@ const jarvis = window.jarvis = {
       case 'sessions':
         live.list = (Array.isArray(m.list) ? m.list : []).filter(s => s && typeof s.id === 'string').map(s => ({ ...s, project: String(s.project ?? ''), title: String(s.title ?? '') }));
         break;
+      case 'view':
+        if (live.small === (m.small === true)) return;
+        live.small = !live.small; this.dress(); return;
       case 'listening':
+        live.joins = false;
         // What he just said and showed stays until the owner says something new.
         live.held = (live.mode === 'speaking' || live.mode === 'idle') && live.words.length > 0 && this.visible;
         live.mode = 'listening'; live.asked = ''; live.said = ''; live.mic = 0;
         if (live.held) live.word = live.words.length - 1; else live.clear(); this.wake(); break;
       case 'level': if (live.mode !== 'listening') return; live.mic = clamp(Number(m.value) || 0); live.micAt = clock(); return;
-      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); if (live.held && !live.waits()) live.clear(); if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
-      case 'thinking': live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
+      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); live.joins = false; if (live.held && !live.waits()) { live.before = live.asked ? live.text() : ''; live.clear(); } if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
+      case 'thinking': live.asked = live.asked || (live.mode === 'speaking' ? live.question : ''); if (!live.asked) live.before = ''; live.question = ''; live.joins = false; live.projects = false; live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
       case 'speaking': live.cues.clear(); live.speak(m); if (this.scene && this.scene.pan.classList.contains('decided')) this.scene.key = null; this.wake(); break;
       case 'news':
         if (live.mode !== 'idle') return;
-        live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
-      case 'idle': if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
+        live.clear(); live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
+      case 'idle': live.joins = false; if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
       default: return;
     }
     live.place();
@@ -796,22 +875,33 @@ const jarvis = window.jarvis = {
     }
     if (!this.running) { this.running = true; this.last = 0; requestAnimationFrame(t => this.loop(t)); }
   },
+  // Changes between the whole view and the strip.
+  dress() {
+    document.body.classList.toggle('small', live.small); if (!this.scene) return;
+    this.scene.fresh = true; this.scene.key = null; this.scene.clearSide(); this.scene.s.panel.snap(0); this.size();
+    if (this.visible) { this.settle(1.5); if (!this.calm()) document.getElementById('stage').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }); }
+  },
+  // How much of the bottom of the screen the Dock takes.
+  floor(px) { document.body.style.setProperty('--floor', Math.max(36, Math.round(Number(px) || 0) + 16) + 'px'); },
   hide() {
     if (!this.visible) return;
     this.visible = false; this.hideAt = 0; this.goneAt = clock() + (this.calm() ? .05 : FADE); document.body.classList.remove('shown'); this.shape([]);
   },
   // Nothing on screen and nothing running until he is called again.
   sleep() {
-    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.from = ''; live.about = null;
+    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.clear(); live.asked = ''; live.before = '';
     this.scene.clearSide(); this.scene.pan.style.visibility = 'hidden'; this.scene.s.panel.snap(0); this.scene.s.open.snap(0);
   },
 
   calm() { return this.calmQuery.matches; },
-  size() { const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr)); },
+  size() {
+    if (live.small) return this.e.resize(438, 438, Math.min(devicePixelRatio || 1, LOW_DPR));     // drawn larger than it is shown, so its lines stay fine
+    const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr));
+  },
 
   // Drop the sharpness only after a long slow stretch, and try the full sharpness again later.
   sharpness(gap) {
-    const now = clock(); if (now < this.warm || gap > .25) return;
+    const now = clock(); if (live.small || now < this.warm || gap > .25) return;
     this.slow.push(gap > .022 ? 1 : 0); if (this.slow.length > 120) this.slow.shift();
     const full = Math.min(devicePixelRatio || 1, FULL_DPR);
     if (this.dpr > LOW_DPR && full > LOW_DPR && this.slow.length === 120 && this.slow.reduce((a, b) => a + b, 0) > 48) { this.dpr = LOW_DPR; this.retryAt = now + this.backoff; this.backoff = Math.min(300, this.backoff * 2); this.size(); this.settle(1); }
@@ -835,9 +925,10 @@ const jarvis = window.jarvis = {
   // The parts of the window that should catch clicks, as [x, y, width, height] from the top left.
   catchers() {
     const rects = [], add = el => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) rects.push([Math.floor(r.x), Math.floor(r.y), Math.ceil(r.width), Math.ceil(r.height)]); };
-    const p = live.panel(), pan = this.scene.pan;
+    const p = live.card(), pan = this.scene.pan;
     if (p && p.kind === 'approval' && pan.style.pointerEvents === 'auto') add(pan);
-    if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
+    if (live.small) add(this.scene.cap.el);        // or a click would go to something behind the strip
+    else if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
     this.shape(rects);
   },
   shape(rects) { const s = JSON.stringify(rects); if (s !== this.shapes) { this.shapes = s; this.post({ type: 'shape', rects }); } },

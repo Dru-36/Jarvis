@@ -1,6 +1,7 @@
 import Foundation
 
-/// The owner thinks aloud, with pauses. It becomes Jarvis's turn only when a phrase like "go on" ends what was said.
+/// When it becomes Jarvis's turn: after a phrase like "go on", or when a sentence sounds finished and it stays quiet.
+/// Somebody who asked to think out loud is only finished after the phrase.
 public enum HandOver {
     /// Say nothing by themselves, so they are left out of the question.
     private static let signals = ["go on", "go ahead", "let me know", "over to you", "your turn"]
@@ -21,6 +22,38 @@ public enum HandOver {
     ]
 
     public static func isDone(_ said: String) -> Bool { ending(words(said), in: said) != nil }
+
+    /// The sentence breaks off. Only its words tell: the recogniser puts a full stop after everything.
+    public static func isUnfinished(_ said: String) -> Bool {
+        let all = words(said).map(\.text)
+        guard let last = all.last else { return true }
+        if said.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(",") { return true }
+        let end = all.suffix(4).joined(separator: " ")
+        if holding.contains(where: { end == $0 || end.hasSuffix(" " + $0) }) { return true }
+        if last == "so" { return !["think", "hope", "guess", "say", "said", "suppose", "or", "and"].contains(all.dropLast().last ?? "") }
+        // "What is it made of?" is whole, "it is made of" is not.
+        return open.contains(last) || prepositions.contains(last) && !isQuestion(said)
+    }
+    private static let holding = ["wait", "hold on", "hang on", "one moment", "one second", "just a moment", "just a second", "give me a moment", "give me a second", "let me think", "let me see"]
+    private static let open: Set<String> = [
+        "and", "but", "or", "because", "cause", "if", "while", "although", "though", "unless", "until", "whether", "than", "which", "whose", "whenever",
+        "the", "a", "an", "my", "your", "our", "their", "every", "some", "very", "um", "uh", "erm", "er", "hmm",
+        "i", "im", "ive", "ill", "id", "we", "weve", "were", "they", "theyre", "youre", "hes", "shes", "whats", "thats", "theres", "lets", "gonna", "wanna",
+    ]
+    private static let prepositions: Set<String> = ["to", "of", "for", "with", "from", "at", "by", "into", "as", "between", "without", "is", "are", "was"]
+
+    /// "Let me think out loud": from there on only "go on" ends it. `alone`: nothing else was said yet.
+    public static func thinksAloud(_ said: String) -> (yes: Bool, alone: Bool) {
+        var all = words(said).map(\.text)
+        while let first = all.first, openers.contains(first) || first == "right" || first == "alright" { all.removeFirst() }
+        let text = all.joined(separator: " ")
+        let phrase = #"^(just )?((let me|i want to|i need to|id like to|im going to|i just want to|can i|may i) )?(just )?((think|talk|thinking)( (this|it|something))? (out loud|aloud|through)|(ramble|brainstorm)( (out loud|aloud))?)( (for )?(a |one )?(bit|moment|minute|second))?\b|^(just )?(hear me out|bear with me)\b"#
+        guard let found = text.range(of: phrase, options: .regularExpression) else { return (false, false) }
+        let rest = text[found.upperBound...].split(separator: " ").filter { !polite.contains(String($0)) && $0 != "ok" && $0 != "okay" }
+        // "Thinking out loud is good for you" speaks about it.
+        if text.hasPrefix("think"), let next = rest.first, ["is", "helps", "makes", "can", "was"].contains(next) { return (false, false) }
+        return (true, rest.isEmpty)
+    }
 
     /// One plain question or request, which needs no closing phrase. "What if we..." is the start of an idea.
     public static func isQuestion(_ said: String) -> Bool {

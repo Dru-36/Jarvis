@@ -49,6 +49,7 @@ private final class Web: WKWebView {
     private(set) var loaded = false
     private var waiting: [DisplayMessage] = []      // for a page that is still loading
     private var sessions = DisplayMessage.sessions([])
+    private var small = false                       // work mode: the keyboard stays with the owner's apps
     private var catching: [CGRect] = []             // where clicks are his
     private var mouse: Timer?
     private var closing: Task<Void, Never>?
@@ -100,15 +101,25 @@ private final class Web: WKWebView {
     func appear() {
         closing?.cancel()
         closing = nil
-        if showing, !hidden { space.take() }
+        if showing, !hidden, !small { space.take() }
         guard !showing else { return }
         showing = true
         if hidden { return }
         if let screen = NSScreen.main { panel.setFrame(screen.frame, display: false) }
+        clearTheDock()
         panel.alphaValue = 1
         panel.orderFrontRegardless()
-        escape.take()
-        space.take()
+        holdKeys()
+    }
+
+    private func holdKeys() {
+        guard showing, !hidden else { return }
+        if small { escape.giveBack(); space.giveBack() } else { escape.take(); space.take() }
+    }
+
+    private func clearTheDock() {
+        guard let screen = NSScreen.main else { return }
+        run("jarvis.floor(px)", ["px": Double(screen.visibleFrame.minY - screen.frame.minY)])
     }
 
     func vanish() {
@@ -151,6 +162,11 @@ private final class Web: WKWebView {
 
     func send(_ message: DisplayMessage) {
         if case .sessions = message { sessions = message }
+        if case .view(let on) = message {
+            small = on
+            holdKeys()
+            return run("jarvis.receive(message)", ["message": message.json()])      // a page still loading is told when it is ready
+        }
         switch message {
         case .speaking(let reply, _, _): if case .approval = reply.panel { approval = true } else { approval = false }
         case .thinking: approval = false
@@ -172,6 +188,8 @@ private final class Web: WKWebView {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        clearTheDock()
+        send(.view(small: small))
         send(sessions)
         let messages = waiting
         waiting = []

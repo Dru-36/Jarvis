@@ -11,6 +11,8 @@ public struct Conversation: Sendable {
         case tap                    // the talk key: opens a conversation, or ends it
         case called(talking: Bool)  // "Hey Jarvis": he greets, or listens at once when the question is already coming
         case yourTurn               // a closing "go on", Space, or a click on his words: whoever has the turn gives it up
+        case paused(String)         // a sentence sounds finished: he starts on it, and still listens
+        case wentOn(String)         // but the owner wasn't done: everything heard in this recording
         case quiet                  // the owner has said nothing for a long time
         case partial(String), heard(String), hearingFailed
         case reply(Reply, turn: Int, last: Bool), replyFailed(turn: Int), voice(Spoken, turn: Int), voiceFailed(turn: Int)
@@ -52,7 +54,9 @@ public struct Conversation: Sendable {
     public private(set) var open = false                // he listens again after each answer
     private var listening = false
     private var awaitingWords = false       // the microphone is closed and the recording is still being read
+    public private(set) var overhears = false       // he thinks, and the microphone is still open until he speaks
     private var kept = ""                   // said in this turn, in recordings that have ended
+    public var said: String { join(kept, words) }
     private var words = ""                  // said so far in this one
     private var broken = 0                  // recordings in a row that ended by themselves with nothing said
     public private(set) var reminded = false        // he has asked "Shall I answer?" in this turn
@@ -92,18 +96,20 @@ public struct Conversation: Sendable {
         switch event {
         case .tap:
             if open { return leave() }
+            let closing = stopOverhearing()
             startTurn()
             open = true
             defer { greeted += 1 }
             turnAsks = false
-            return [.hush, .cancelThinking, .appear, .warmUpClaude] + say(greeting)
+            return closing + [.hush, .cancelThinking, .appear, .warmUpClaude] + say(greeting)
 
         case .called(let talking):
             if open { return [] }
             guard talking else { return on(.tap, now: now) }
+            let closing = stopOverhearing()
             startTurn()
             open = true
-            return [.hush, .cancelThinking, .appear] + listen()
+            return closing + [.hush, .cancelThinking, .appear] + listen()
 
         case .yourTurn:
             if listening {
@@ -112,8 +118,30 @@ public struct Conversation: Sendable {
                 return [.closeMicrophone]
             }
             guard answer != nil else { return [] }
+            // Space just after he began to think means "that was all", not "never mind".
+            if overhears { return stopOverhearing() }
             startTurn()
             return [.hush, .cancelThinking] + (open ? listen() : [.show(.idle)])
+
+        case .paused(let text):
+            guard listening else { return [] }
+            let said = join(kept, text)
+            if said.isEmpty { return [] }
+            listening = false
+            overhears = true
+            words = text
+            let question = HandOver.question(in: said)
+            answer = Answer()
+            return [.show(.heard(question)), .show(.thinking(claude: false)), .think(question, turn: turn)]
+
+        case .wentOn(let text):
+            guard overhears else { return [] }
+            turn += 1               // nothing from the answer that had begun may come through
+            overhears = false
+            answer = nil
+            listening = true
+            words = text
+            return [.hush, .cancelThinking, .warmUpClaude, .show(.listening), .show(.heard(join(kept, text)))]
 
         case .quiet:
             guard listening else { return [] }
@@ -225,8 +253,16 @@ public struct Conversation: Sendable {
         turnAsks = true
         listening = false
         awaitingWords = false
+        overhears = false
         (kept, words, broken, reminded) = ("", "", 0, false)
         answer = nil
+    }
+
+    private mutating func stopOverhearing() -> [Effect] {
+        guard overhears else { return [] }
+        overhears = false
+        (kept, words, broken, reminded) = ("", "", 0, false)
+        return [.dropRecording]
     }
 
     private mutating func leave() -> [Effect] {
@@ -283,6 +319,7 @@ public struct Conversation: Sendable {
         guard var now = answer else { return [] }
         var effects: [Effect] = []
         if !now.playing, let (reply, spoken) = now.ready {
+            effects += stopOverhearing()        // or he would hear himself
             now.ready = nil
             now.playing = true
             now.spoke = true
@@ -300,6 +337,7 @@ public struct Conversation: Sendable {
             return effects
         }
         answer = nil
+        effects += stopOverhearing()
         if urgent != nil { return effects + sayUrgent() }
         // An answer with nothing to say means "stop", so held news stays held.
         if now.spoke && !now.asked && !heldNews.isEmpty && kept.isEmpty { return effects + tellNews() }

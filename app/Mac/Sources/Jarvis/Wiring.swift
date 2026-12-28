@@ -132,8 +132,9 @@ protocol Researching: Sendable {
     var now: () -> Date = { Date() }
     var askAgain = Duration.seconds(5)      // while a session has only just begun to wait
     var pause = Duration.seconds(1)         // quiet after "go on" before he answers
-    var simplePause = Duration.milliseconds(1500)       // quiet after a whole question he can answer by himself
-    var questionPause = Duration.seconds(3)             // quiet after another question, which may not be finished
+    var simplePause = Duration.milliseconds(1500)       // quiet after an order he carries out by himself, or "approve"
+    var sentencePause = Duration.milliseconds(1200)     // quiet after any other sentence that sounds finished. Words arrive up to a second late, so it is longer for the owner
+    var notePause = Duration.seconds(3)                 // quiet after something to remember, which may not be finished
     var offer = Duration.seconds(8)         // quiet in the middle of an idea before he asks whether to answer
     var patience = Duration.seconds(60)     // quiet before he leaves
     var decision = Duration.seconds(20)     // quiet after he has asked for an approval; the request stays on the display
@@ -175,13 +176,21 @@ protocol Researching: Sendable {
     private let earJobs = Line(), claudeJobs = Line()
 
     /// The owner's turn, or a part of it. Events of an older recording are dropped.
-    private final class Recording { var said: [String] = []; var text = ""; var lastWord = ContinuousClock.now; var done = false; var folder: String?; var warmed = ContinuousClock.now }
+    private final class Recording { var said: [String] = []; var text = ""; var lastWord = ContinuousClock.now; var done = false; var folder: String?; var warmed = ContinuousClock.now; var handed: String?; var called = false }
     private var recording: Recording?
+    private var aloud = false                       // "Let me think out loud": until "go on"
+    /// How things stood before he began to think with the microphone still open.
+    private struct Before {
+        var asking, hand: String?, offer: Offer?, offered: String?, offerTurn: Int?, exchanges: [Exchange], exchangeTurn: Int?
+        var lastSession: String?, freeTalk: [Deep.Exchange], freeLast, asksToForget, aloud: Bool
+    }
+    private var before: Before?
     private var pausing: Task<Void, Never>?, waiting: Task<Void, Never>?
     private var thinking: Task<Void, Never>?
     private var next: Reply?                        // what the coming `play` says
     private var exchangeTurn: Int?                  // the turn the newest exchange belongs to
     private var lastSession: String?
+    private(set) var workMode = false               // the slim strip; until he is told otherwise or starts again
 
     private var freeKeys: [FreeService: String] = [:]       // each read when it is first needed
     private var freeTalk: [Deep.Exchange] = []           // the last three that went to a free model; all of it that the next one is told again
@@ -284,6 +293,12 @@ protocol Researching: Sendable {
         if new.address != old.address { conversation.address = new.address }
         if new.address != old.address || new.judge != old.judge { thinker = parts.makeThinker(new.address, new.judge) }
         waitToBeCalled()
+    }
+
+    func setWorkMode(_ on: Bool) {
+        guard on != workMode else { return }
+        workMode = on
+        parts.display.send(.view(small: on))
     }
 
     private func prepareVoice() {
@@ -505,7 +520,7 @@ protocol Researching: Sendable {
             for effect in conversation.on(event, now: Date()) { carryOut(effect) }
         }
         carryingOut = false
-        if conversation.mode == .idle { called = false; asksToForget = false; asking = nil; hand = nil; offer = nil; cameToAsk = false }
+        if conversation.mode == .idle { called = false; asksToForget = false; aloud = false; asking = nil; hand = nil; offer = nil; cameToAsk = false }
         waitToBeCalled()
     }
 
@@ -562,6 +577,7 @@ protocol Researching: Sendable {
 
     private func openMicrophone() {
         let mine = Recording()
+        mine.called = called            // he may begin to think and forget it, while this recording goes on
         recording = mine
         readSessions()
         waitForWords(mine)
@@ -585,9 +601,10 @@ protocol Researching: Sendable {
                 case .level(let value):
                     if conversation.mode == .listening { parts.display.send(.level(value)) }
                 case .partial(let raw):
-                    let text = withoutHisName(raw)
+                    let text = withoutHisName(raw, mine)
                     let words = Self.words(text)
                     mine.text = text
+                    if conversation.overhears { wentOn(text, mine); continue }
                     // The recogniser may only have added a comma. That is no new word.
                     if conversation.mode == .listening, words != mine.said {
                         mine.said = words
@@ -602,7 +619,7 @@ protocol Researching: Sendable {
                 case .final(let text):
                     mine.done = true
                     microphoneProblem = nil
-                    on(.heard(withoutHisName(text)))
+                    on(.heard(withoutHisName(text, mine)))
                 }
             }
             if recording === mine, !mine.done { on(.hearingFailed) }
@@ -626,53 +643,85 @@ protocol Researching: Sendable {
     }
 
     /// When he was called, others may have been talking just before.
-    private func withoutHisName(_ text: String) -> String { (called ? WakeWord.rest(of: text) : nil) ?? WakeWord.without(text) }
+    private func withoutHisName(_ text: String, _ mine: Recording) -> String { (mine.called ? WakeWord.rest(of: text) : nil) ?? WakeWord.without(text) }
 
     private static func words(_ text: String) -> [String] {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    /// How long it must be quiet after these words before it is his turn. Nil when they don't hand over.
-    private func pause(after text: String) -> Duration? {
-        if HandOver.isDone(text) || HandOver.isLeaving(text) || conversation.reminded && HandOver.isYes(text) { return parts.pause }
-        if conversation.reminded { return nil }
+    private enum Pause { case close(Duration), listenOn(Duration), wait }
+
+    /// How long it must be quiet after these words before it is his turn. `close` for what counts at once, such as a yes or a note:
+    /// then the microphone closes. After anything else he listens on until he speaks. `wait` when the words don't hand over.
+    private func pause(after text: String) -> Pause {
+        if HandOver.isDone(text) || HandOver.isLeaving(text) || conversation.reminded && HandOver.isYes(text) { return .close(parts.pause) }
+        if thinksAloud(text) { return HandOver.thinksAloud(text).alone && !aloud ? .listenOn(parts.sentencePause) : .wait }
+        if conversation.reminded, ["no", "not", "wait", "nope"].contains(Self.words(text).first ?? "") { return .wait }
         if let id = asking, let request = pending.first(where: { $0.request.id == id })?.request {
             let answer = Understand.question(text, sessions: sessions, context: TalkContext(lastSession: nil, pending: request))
-            if answer == .refuse || says(text, answer, yesTo: request) { return parts.pause }
-            if answer == .approve { return parts.simplePause }          // "approve" may go on: "approve delete"
+            if answer == .refuse || says(text, answer, yesTo: request) { return .close(parts.pause) }
+            if answer == .approve { return .close(parts.simplePause) }          // "approve" may go on: "approve delete"
         }
         if parts.worker != nil {
-            if TaskOrder.find(text) != nil { return parts.simplePause }
-            if case .which? = offer, Understand.project(in: text, sessions: sessions) != nil { return parts.simplePause }
-            if offer != nil, isAnswer(text) != nil { return parts.pause }
+            if TaskOrder.find(text) != nil { return .close(parts.simplePause) }
+            if case .which? = offer, Understand.project(in: text, sessions: sessions) != nil { return .close(parts.simplePause) }
+            if offer != nil, isAnswer(text) != nil { return .close(parts.pause) }
         }
         if parts.researcher != nil, let order = FlowOrder.find(text) {
-            if case .start = order { return parts.questionPause }
-            return parts.simplePause
+            if case .start = order { return HandOver.isUnfinished(text) ? .wait : .listenOn(parts.sentencePause) }
+            return .close(parts.simplePause)
         }
-        if asksToForget, Order.isYes(text) != nil { return parts.pause }
+        if asksToForget, Order.isYes(text) != nil { return .close(parts.pause) }
         if parts.notes != nil, let order = Order.find(text) {
             switch order {
-            case .recall, .aboutOwner, .forgetLast: return parts.simplePause
-            case .remember, .forget: return parts.questionPause
+            case .recall, .aboutOwner, .forgetLast: return .close(parts.simplePause)
+            case .remember, .forget: return .close(parts.notePause)
             // As long as he likes: until "that's all", "go on" or Space.
-            case .note: return Order.isDictated(text) ? parts.pause : nil
+            case .note: return Order.isDictated(text) ? .close(parts.pause) : .wait
             }
         }
-        switch Understand.question(text, sessions: sessions, context: context) {
-        case .overview, .needsMe, .status, .changes: return parts.simplePause
-        case .work where parts.worker != nil: return parts.questionPause
-        default: return HandOver.isQuestion(text) ? parts.questionPause : nil
-        }
+        if case .workMode = Understand.question(text, sessions: sessions, context: context) { return .close(parts.simplePause) }
+        return HandOver.isUnfinished(text) ? .wait : .listenOn(parts.sentencePause)
     }
+
+    /// He asked for patience, now or in the turn before.
+    private func thinksAloud(_ text: String) -> Bool { aloud || HandOver.thinksAloud(text).yes || HandOver.thinksAloud(conversation.said).yes }
 
     private func handOver(_ text: String, _ mine: Recording) {
         pausing?.cancel()
-        guard let pause = pause(after: text) else { return }
+        let (pause, closes): (Duration, Bool)
+        switch self.pause(after: text) {
+        case .wait: return
+        case .close(let time): (pause, closes) = (time, true)
+        case .listenOn(let time): (pause, closes) = (time, false)
+        }
         pausing = Task {
             try? await Task.sleep(until: mine.lastWord + pause)
-            if !Task.isCancelled, recording === mine, conversation.mode == .listening { on(.yourTurn) }
+            guard !Task.isCancelled, recording === mine, conversation.mode == .listening else { return }
+            if closes { return on(.yourTurn) }
+            readSessions()
+            before = Before(asking: asking, hand: hand, offer: offer, offered: offered, offerTurn: offerTurn, exchanges: exchanges, exchangeTurn: exchangeTurn,
+                            lastSession: lastSession, freeTalk: freeTalk, freeLast: freeLast, asksToForget: asksToForget, aloud: aloud)
+            mine.handed = text
+            on(.paused(text))
         }
+    }
+
+    /// He had begun to think, and the owner says more: as if he had never begun.
+    private func wentOn(_ text: String, _ mine: Recording) {
+        // "Go on" said a little late adds nothing, and neither does a word heard differently.
+        guard let handed = mine.handed, Self.words(HandOver.question(in: text)).count > Self.words(HandOver.question(in: handed)).count else { return }
+        mine.handed = nil
+        if let was = before {
+            (asking, hand, offer, offered, offerTurn) = (was.asking, was.hand, was.offer, was.offered, was.offerTurn)
+            (exchanges, exchangeTurn, lastSession) = (was.exchanges, was.exchangeTurn, was.lastSession)
+            (freeTalk, freeLast, asksToForget, aloud) = (was.freeTalk, was.freeLast, was.asksToForget, was.aloud)
+        }
+        mine.said = Self.words(text)
+        mine.lastWord = .now
+        on(.wentOn(text))
+        waitForWords(mine)
+        handOver(text, mine)
     }
 
     private func waitForWords(_ mine: Recording) {
@@ -740,6 +789,8 @@ protocol Researching: Sendable {
         let question = Understand.question(text, sessions: sessions, context: context)
         let style = Style(address: settings.address)
 
+        aloud = HandOver.thinksAloud(text).alone
+        if aloud { return reply(named("Of course") + " Say go on when you're done.", turn) }
         if await decided(text, turn: turn) { return }
         guard turn == conversation.turn else { return }
         if await workflow(text, turn: turn) { return }
@@ -784,12 +835,14 @@ protocol Researching: Sendable {
             return await route(text, about: id, named: named, followsFree: followsFree, turn: turn)
         case .approve, .refuse:
             if !pending.isEmpty { return reply("", turn) }        // read out again, and then it counts
-        case .stop:
+        case .workMode(let on):
+            setWorkMode(on)
+        case .stop, .clock:
             break
         }
         guard turn == conversation.turn else { return }
 
-        if let ready = Answer.reply(question, sessions: sessions, project: project, now: Date(), style: style) {
+        if let ready = Answer.reply(question, sessions: sessions, project: project, now: parts.now(), style: style) {
             on(.reply(ready, turn: turn, last: true))
         } else {
             await askClaude(text, about: about, project: project, .quick, turn: turn)
@@ -1346,6 +1399,7 @@ protocol Researching: Sendable {
             var names: [String] = [], first: SessionFact?
             for s in listed where !names.contains(name(s.project)) { if await worker.mayWork(in: s.folder) { names.append(name(s.project)); first = first ?? s } }
             if Understand.isTwice(text, sessions: listed) { return reply(named("More than one open project fits that name") + " I can't tell them apart by voice, so I won't guess. Close one of the sessions first.", turn) }
+            guard turn == conversation.turn else { return }
             if names.isEmpty { return reply(named("I need a project with an open Claude session for that, and I see none"), turn) }
             offer = .which(text, only: names.count == 1 && Set(listed.map(\.folder)).count == 1 ? first : nil)
             let list = names.count == 1 ? "Do you mean \(names[0])" : names.count <= 4 ? "Which project: \(names.dropLast().joined(separator: ", ")) or \(names.last!)" : "In which project"

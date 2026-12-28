@@ -36,6 +36,22 @@ Not planned: a phone version, controlling your home or your calendar, rememberin
 
 Two of these differ from what I told you earlier. Apple's speech recognition replaces Parakeet, and plain code replaces Apple's built-in AI.
 
+## When he answers (changed 28 December)
+
+- **A sentence that sounds finished is enough**, whether it is a question, a job or a remark. He begins about a second and a half after your last word. "Go on" and Space still work, and are quicker.
+- **A sentence that breaks off** ("I had a long day and") is waited for. After 8 seconds he asks whether to answer. Only the last words tell him: the speech recognition puts a full stop after everything.
+- **He listens on until he speaks.** If you say more while he is thinking, he drops what he had begun and takes both parts as one. Once he speaks the microphone is closed, so then you press Space.
+- **"Let me think out loud"** makes him wait for "go on", for that one idea.
+- **Not changed:** what counts as a yes to an approval, and the longer wait after "remember that". A dictated note ends with "that's all".
+- **What he can't know:** a long pause after words that sound complete. A misheard last word can also make a sentence sound finished.
+
+## The two views (added 28 December)
+
+- **The normal view.** Whenever he is called: the sphere, and under it who has the turn, your question and his answer, each word lighting as he says it. Sentences share a caption while they fit in four lines; then a new one begins. Project names show only when the answer is about projects. Who made the answer stands under it once he has finished.
+- **Work mode.** A slim strip at the bottom with a small sphere, over your own work. Nothing is darkened, and Space and Escape stay with your apps; the talk key or "that's all" sends him away. An approval stands above the strip with its exact command and buttons. Details of a session are only spoken there.
+- **Changing.** "Get into work mode", and "normal mode" or "leave work mode". It is also in his menu. He stays in work mode, coming and going when called, until you change it or he starts again. It is never saved.
+- **The time and the date** he tells himself, from the Mac's clock. No AI is asked.
+
 ## Ways I considered building it
 
 - **A web page.** Quickest to make, but it can't float above your other windows or listen for a key.

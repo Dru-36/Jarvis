@@ -358,6 +358,31 @@ private func step(_ id: String) -> Reply {
     #expect(c.send(.escape) == goodbye)
 }
 
+@Test func listensOnUntilHeSpeaks() {
+    var c = conversation(in: .listening)
+    let first = c.turn
+    #expect(c.send(.paused("Why does it stop")) == [.show(.heard("Why does it stop")), .show(.thinking(claude: false)), .think("Why does it stop", turn: first)])
+    #expect(c.overhears && c.mode == .thinking)
+    #expect(c.send(.wentOn("Why does it stop after four")) == [.hush, .cancelThinking, .warmUpClaude, .show(.listening), .show(.heard("Why does it stop after four"))])
+    #expect(c.mode == .listening && !c.overhears && c.turn > first)
+    #expect(c.send(.reply(reply("Late."), turn: first, last: true)) == [])
+    c.send(.paused("Why does it stop after four"))
+    #expect(c.send(.yourTurn) == [.dropRecording])      // Space: that was all. He goes on thinking
+    #expect(c.mode == .thinking && c.send(.wentOn("and more")) == [])
+    c.startSpeaking("Because.")
+    #expect(c.mode == .speaking)
+    // Without Space the microphone closes just before the first sound.
+    c.send(.finishedSpeaking(turn: c.turn))
+    c.send(.paused("And why"))
+    c.send(.reply(reply("So."), turn: c.turn, last: true))
+    let effects = c.send(.voice(spoken("So."), turn: c.turn))
+    #expect(effects.first == .dropRecording && effects.last == .play(spoken("So."), turn: c.turn))
+    // An answer without words: he listens again with a new recording.
+    c.send(.finishedSpeaking(turn: c.turn))
+    c.send(.paused("Quiet"))
+    #expect(c.send(.reply(reply(""), turn: c.turn, last: true)) == [.dropRecording] + listen)
+}
+
 @Test(arguments: everyMode)
 func escapeStops(mode: Conversation.Mode) {
     var c = conversation(in: mode)
@@ -421,7 +446,8 @@ private struct World {
             default: break
             }
         }
-        if microphone != (c.mode == .listening) { trouble.append("mode \(c.mode), microphone \(microphone)") }
+        if c.overhears, c.mode != .thinking { trouble.append("overhears while \(c.mode)") }
+        if microphone != (c.mode == .listening || c.overhears) { trouble.append("mode \(c.mode), microphone \(microphone)") }
         if (c.mode == .speaking) != (playing != nil) { trouble.append("mode \(c.mode), playing \(playing ?? -1)") }
     }
 
@@ -453,7 +479,7 @@ private struct World {
         // Half the time, what an honest app would send next, so that sentences do get played.
         if Bool.random(using: &g) {
             if let p = playing, Bool.random(using: &g) { return .finishedSpeaking(turn: p) }
-            if c.mode == .listening { return .yourTurn }
+            if c.mode == .listening { return Bool.random(using: &g) ? .yourTurn : .paused("status") }
             if c.mode == .thinking {
                 if let r = requests.last, r.turn == now, Bool.random(using: &g) {
                     return .voice(spoken(r.say), turn: now)
@@ -473,7 +499,8 @@ private struct World {
         case 0..<6: return .tap
         case 6..<11: return .yourTurn
         case 11..<13: return .quiet
-        case 13..<15: return .partial("what")
+        case 13..<14: return .partial("what")
+        case 14..<15: return Bool.random(using: &g) ? .paused("what") : .wentOn("what now")
         case 15..<23: return .heard(Int.random(in: 0..<5, using: &g) == 0 ? "" : "status")
         case 23..<24: return .hearingFailed
         case 24..<44: return .reply(sentence, turn: turn, last: Int.random(in: 0..<3, using: &g) == 0)

@@ -12,11 +12,15 @@ const plain = s => ' ' + String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 // An idea can take minutes to tell. The newest words are the ones to see.
 const tail = s => s.length <= 150 ? s : '\u2026 ' + s.slice(-150).replace(/^\S*\s+/, '');
 
+// The letters that fit in one caption: four short lines under him, two in the strip.
+const ROOM = { full: 165, small: 92 };
+
 // Who made the answer, when it wasn't he himself.
 const source = m => typeof m.by === 'string' && m.by ? m.by.slice(0, 30) : m.claude === true ? 'Claude' : '';
 
 const live = {
   mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',
+  small: false, projects: false, question: '', before: '', lead: [], joins: false,
   list: [], slots: [], answer: null, done: null, about: null, held: false, said: '', saidAt: 0, cues: new Set(), loud: [], start: 0, end: 0, mic: 0, micAt: 0,
 
   byId(id) { return this.list.find(s => s.id === id); },
@@ -26,6 +30,19 @@ const live = {
     const p = this.answer; if (!p || this.mode === 'listening' && !this.held || this.mode === 'thinking') return null;
     return p.kind === 'session' && p.session || p.kind === 'approval' && p.approval ? p : null;
   },
+  // What stands beside him. The strip has room for nothing but an approval.
+  card() { const p = this.panel(); return this.small && p && p.kind !== 'approval' ? null : p; },
+  // Whose voice it is now.
+  turn() {
+    if (this.mode === 'speaking') return 'him';
+    return this.mode === 'listening' && !this.held && clock() - this.saidAt < 1.2 ? 'you' : '';
+  },
+  // The words on show: what came before in the same breath, and this part of the answer.
+  page() {
+    const cur = Math.max(0, this.word); let c = this.chunks.length - 1; while (c > 0 && this.chunks[c] > cur) c--;
+    return { lead: c ? [] : this.lead, from: this.chunks[c] || 0, to: this.chunks[c + 1] ?? this.words.length };
+  },
+  text() { if (!this.words.length) return ''; const p = this.page(); return [...p.lead, ...this.words.slice(p.from, p.to).map(w => w.text)].join(' '); },
   // The session the panel is about, wherever it sits.
   subject() {
     const p = this.panel(); if (!p) return null;
@@ -84,19 +101,30 @@ const live = {
   // He is waiting for the owner to finish, and says how.
   hint() { return this.mode === 'listening' && !this.held && this.asked !== '' && clock() - this.saidAt > 4; },
   waits() { return !!(this.answer && this.answer.kind === 'approval' && this.done !== (this.answer.approval && this.answer.approval.id)); },
-  clear() { this.held = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
+  clear() { this.held = false; this.question = ''; this.lead = []; this.joins = false; this.projects = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
 
   speak(m) {
     const text = String(m.text || '');
     let words = Array.isArray(m.words) ? m.words.filter(w => w && typeof w.text === 'string') : [];
     if (!words.length && text.trim()) { let t = .1; words = text.trim().split(/\s+/).map(x => { const s = t; t += (x.length + 1) * .06; return { text: x, start: s, end: t }; }); }
-    this.words = words; this.word = -1; this.say++; this.from = source(m); this.asked = '';
+    const from = source(m), size = list => list.reduce((n, w) => n + w.length + 1, 0), room = this.small ? ROOM.small : ROOM.full;
+    const lead = this.joins && from === this.from && this.words.length ? this.text().split(' ') : [];
+    if (this.asked) this.question = this.asked;
+    this.words = words; this.word = -1; this.say++; this.from = from; this.asked = ''; this.before = ''; this.joins = true;
     this.about = typeof m.about === 'string' ? m.about : null; this.answer = m.panel && m.panel.kind !== 'none' ? m.panel : null;
     this.loud = Array.isArray(m.loudness) ? m.loudness : [];
     this.start = clock(); this.end = Math.max(words.length ? words[words.length - 1].end : 0, this.loud.length / 60);
-    // Break what he says into short lines: at sentence ends, and at a comma when a sentence runs long.
-    this.chunks = [0]; let len = 0;
-    words.forEach((w, i) => { len += w.text.length + 1; if (i + 1 < words.length && (/[.?!]$/.test(w.text) || len > 70 && /[,;:]$/.test(w.text) || len > 105)) { this.chunks.push(i + 1); len = 0; } });
+    // Whole sentences share a caption while they fit. Only a sentence too long for one is broken, at a comma if it can be.
+    const parts = [], ends = w => /[.?!]["\u201d\u2019)]?$/.test(w.text); let at = 0;
+    while (at < words.length) {
+      let end = at; while (end + 1 < words.length && !ends(words[end])) end++;
+      const all = size(words.slice(at, end + 1).map(w => w.text)), share = all / Math.ceil(all / room); let len = 0;     // even pieces, so no two words are left over
+      for (let i = at; i <= end; i++) { len += words[i].text.length + 1; if (i === end || share < all && (len > share * .75 && /[,;:]$/.test(words[i].text) || len > share)) { parts.push([at, len]); at = i + 1; len = 0; } }
+    }
+    const before = size(lead); let full = parts.length && before + parts[0][1] <= room ? before : 0;
+    this.lead = full ? lead : []; this.chunks = [0];
+    for (const [i, n] of parts) { if (i && full + n > room) { this.chunks.push(i); full = 0; } full += n; }
+    const said = plain(text); this.projects = !!this.answer || !!this.about || this.shown().some(s => s.project.length > 2 && said.includes(plain(s.project))) || this.lead.length > 0 && this.projects;
     this.done = null; this.held = false; this.mode = 'speaking';
   },
 
@@ -131,19 +159,23 @@ const jarvis = window.jarvis = {
       case 'sessions':
         live.list = (Array.isArray(m.list) ? m.list : []).filter(s => s && typeof s.id === 'string').map(s => ({ ...s, project: String(s.project ?? ''), title: String(s.title ?? '') }));
         break;
+      case 'view':
+        if (live.small === (m.small === true)) return;
+        live.small = !live.small; this.dress(); return;
       case 'listening':
+        live.joins = false;
         // What he just said and showed stays until the owner says something new.
         live.held = (live.mode === 'speaking' || live.mode === 'idle') && live.words.length > 0 && this.visible;
         live.mode = 'listening'; live.asked = ''; live.said = ''; live.mic = 0;
         if (live.held) live.word = live.words.length - 1; else live.clear(); this.wake(); break;
       case 'level': if (live.mode !== 'listening') return; live.mic = clamp(Number(m.value) || 0); live.micAt = clock(); return;
-      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); if (live.held && !live.waits()) live.clear(); if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
-      case 'thinking': live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
+      case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); live.joins = false; if (live.held && !live.waits()) { live.before = live.asked ? live.text() : ''; live.clear(); } if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
+      case 'thinking': live.asked = live.asked || (live.mode === 'speaking' ? live.question : ''); if (!live.asked) live.before = ''; live.question = ''; live.joins = false; live.projects = false; live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
       case 'speaking': live.cues.clear(); live.speak(m); if (this.scene && this.scene.pan.classList.contains('decided')) this.scene.key = null; this.wake(); break;
       case 'news':
         if (live.mode !== 'idle') return;
-        live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
-      case 'idle': if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
+        live.clear(); live.speak({ text: m.text }); live.mode = 'idle'; live.word = live.words.length - 1; this.wake(); this.linger(); break;
+      case 'idle': live.joins = false; if (live.mode !== 'idle') { live.mode = 'idle'; live.word = live.words.length - 1; live.asked = ''; } this.linger(); break;
       default: return;
     }
     live.place();
@@ -167,22 +199,33 @@ const jarvis = window.jarvis = {
     }
     if (!this.running) { this.running = true; this.last = 0; requestAnimationFrame(t => this.loop(t)); }
   },
+  // Changes between the whole view and the strip.
+  dress() {
+    document.body.classList.toggle('small', live.small); if (!this.scene) return;
+    this.scene.fresh = true; this.scene.key = null; this.scene.clearSide(); this.scene.s.panel.snap(0); this.size();
+    if (this.visible) { this.settle(1.5); if (!this.calm()) document.getElementById('stage').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }); }
+  },
+  // How much of the bottom of the screen the Dock takes.
+  floor(px) { document.body.style.setProperty('--floor', Math.max(36, Math.round(Number(px) || 0) + 16) + 'px'); },
   hide() {
     if (!this.visible) return;
     this.visible = false; this.hideAt = 0; this.goneAt = clock() + (this.calm() ? .05 : FADE); document.body.classList.remove('shown'); this.shape([]);
   },
   // Nothing on screen and nothing running until he is called again.
   sleep() {
-    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.from = ''; live.about = null;
+    this.running = false; this.e.wipe(); live.mode = 'idle'; live.answer = null; live.words = []; live.word = -1; live.clear(); live.asked = ''; live.before = '';
     this.scene.clearSide(); this.scene.pan.style.visibility = 'hidden'; this.scene.s.panel.snap(0); this.scene.s.open.snap(0);
   },
 
   calm() { return this.calmQuery.matches; },
-  size() { const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr)); },
+  size() {
+    if (live.small) return this.e.resize(438, 438, Math.min(devicePixelRatio || 1, LOW_DPR));     // drawn larger than it is shown, so its lines stay fine
+    const w = innerWidth, h = innerHeight; if (w > 1 && h > 1) this.e.resize(w, h, Math.min(devicePixelRatio || 1, this.dpr));
+  },
 
   // Drop the sharpness only after a long slow stretch, and try the full sharpness again later.
   sharpness(gap) {
-    const now = clock(); if (now < this.warm || gap > .25) return;
+    const now = clock(); if (live.small || now < this.warm || gap > .25) return;
     this.slow.push(gap > .022 ? 1 : 0); if (this.slow.length > 120) this.slow.shift();
     const full = Math.min(devicePixelRatio || 1, FULL_DPR);
     if (this.dpr > LOW_DPR && full > LOW_DPR && this.slow.length === 120 && this.slow.reduce((a, b) => a + b, 0) > 48) { this.dpr = LOW_DPR; this.retryAt = now + this.backoff; this.backoff = Math.min(300, this.backoff * 2); this.size(); this.settle(1); }
@@ -206,9 +249,10 @@ const jarvis = window.jarvis = {
   // The parts of the window that should catch clicks, as [x, y, width, height] from the top left.
   catchers() {
     const rects = [], add = el => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) rects.push([Math.floor(r.x), Math.floor(r.y), Math.ceil(r.width), Math.ceil(r.height)]); };
-    const p = live.panel(), pan = this.scene.pan;
+    const p = live.card(), pan = this.scene.pan;
     if (p && p.kind === 'approval' && pan.style.pointerEvents === 'auto') add(pan);
-    if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
+    if (live.small) add(this.scene.cap.el);        // or a click would go to something behind the strip
+    else if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
     this.shape(rects);
   },
   shape(rects) { const s = JSON.stringify(rects); if (s !== this.shapes) { this.shapes = s; this.post({ type: 'shape', rects }); } },

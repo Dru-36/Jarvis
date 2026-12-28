@@ -64,3 +64,5 @@ private let session = SessionFact(id: "s1", folder: "/tmp/ledger-api", project: 
         #expect(DisplayEvent(json: bad) == nil)
     }
 }
+
+@Test func viewShape() throws { try same(.view(small: true), #"{"type":"view","small":true}"#) }
