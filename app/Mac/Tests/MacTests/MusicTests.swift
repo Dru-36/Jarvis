@@ -126,6 +126,19 @@ actor FakeMusic: Playing {
             #expect(await music.orders == [order])
         }
     }
+    /// The first real try: the words weren't taken for music, and Claude said that he can't play any.
+    @Test func neverSaysHeCant() async {
+        let rig = Rig(music: music)
+        await rig.ask("Are you able to play music?")
+        await until("yes") { rig.answers.last?.say == "I can, sir. Say play and the name of a song, and I'll put it on in Tunebox." }
+        await rig.ask("Play my liked songs")
+        await until("no lists") { rig.answers.last?.say == "I can't see your own lists in Tunebox, sir. Give me a song, an artist or an album." }
+        #expect(await music.orders.isEmpty)
+        await rig.ask("My cousin wonders about you and concerts")
+        await until("Claude") { await rig.thinker.questions.count == 1 }
+        let asked = await rig.thinker.questions
+        #expect(asked[0].facts.contains("You can play music in Tunebox"))
+    }
     @Test func aWrongSongIsForgottenAndHeListens() async {
         await music.set(on: lights)
         let rig = Rig(music: music)

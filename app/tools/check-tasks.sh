@@ -56,7 +56,7 @@ print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "r
 job = "In kite shop, change the note to hello, run make test, then remove old dot t x t and then keep dot t x t." if real else "In kite shop, fix the note."
 steps = [("order", job, {"pause": .2}), ("start", "Yes.", {}), ("tests", "Go ahead.", {"waits": "make test"}),
          ("voice", "Approve delete.", {"waits": "rm old.txt"}), ("key", "Approve delete.", {"waits": "rm old.txt", "key": True}),
-         ("click", "", {"waits": "rm keep.txt", "click": False, "pause": 1})]
+         ("click", "", {"waits": "rm keep.txt", "click": False, "pause": 3})]
 asks = []
 for name, text, more in steps:
     wav = f"{w}/{name}.wav"

@@ -1284,6 +1284,10 @@ protocol Playing: Sendable {
             guard let order else { reply(named("Very well"), turn); return true }
             switch order {
             case .play(let wanted):
+                if wanted.range(of: "^my (own )?(.* )?(playlists?|library|liked songs|likes|favou?rites|favou?rite songs|songs|music)$", options: .regularExpression) != nil {
+                    reply(named("I can't see your own lists in \(app)") + " Give me a song, an artist or an album.", turn)
+                    return true
+                }
                 if let song = await hand.known(wanted) { try await play(song, for: wanted, hand, turn); return true }
                 guard turn == conversation.turn else { return true }
                 guard parts.online() else { reply(named("There's no internet connection") + " So I can't look it up.", turn); return true }
@@ -1320,6 +1324,8 @@ protocol Playing: Sendable {
             case .volume(let n):
                 try await ordered(hand, turn) { try await hand.volume { _ in n } }
                 done("Volume at \(n)", nil, turn)
+            case .able:
+                reply(named("I can") + " Say play and the name of a song, and I'll put it on in \(app).", turn)
             case .wrong:
                 reply(await hand.forgetLast() ? named("My mistake") + " Say it again with the artist's name." : named("I haven't played you anything yet"), turn)
             }
@@ -1813,6 +1819,7 @@ protocol Playing: Sendable {
         var text = problem == nil
             ? FactSheet.text(sessions: sessions, project: project, about: about, now: Date())
             : "The sessions can't be read just now, so nothing is known about them."
+        if let app = parts.music?.card.name { text += "\n\nYou can play music in \(app), but not from this answer. If they want a song, or ask whether you can, say yes, and that they can say 'Play' and its name. Never say that you can't play music." }
         let earlier = exchanges.dropLast().filter { !$0.answered.isEmpty && !$0.hidden }
         if !earlier.isEmpty {
             text += "\n\nEarlier in this conversation:"

@@ -2,14 +2,31 @@ import Foundation
 
 /// What the owner wants from the music app. The whole sentence has to fit; anything else is no order.
 public enum MusicOrder: Equatable, Sendable {
-    case play(String), open, pause, resume, next, previous, what, louder(Bool), volume(Int), wrong
+    case play(String), open, pause, resume, next, previous, what, louder(Bool), volume(Int), wrong, able
 
     /// `names`: the music app's name, also the way it is misheard.
     public static func find(_ said: String, names: [String]) -> MusicOrder? {
+        // "I need some energy. Play Thriller." Or the other way round. But not "Mr. Brightside", nor "Thriller. By Michael Jackson."
+        let cut = said.replacingOccurrences(of: "(?<=[\\p{L}\\p{N}]{3})[.?!]+\\s+(?=\\p{Lu})(?!By\\b)", with: "\n", options: .regularExpression)
+        let parts = cut.split(separator: "\n").map(String.init).filter { !split($0).isEmpty }
+        if parts.count > 1, split(said).count <= 40 {
+            for part in [parts.last!, parts.first!] { if case .play(let wanted)? = one(part, names: names) { return .play(wanted) } }
+        }
+        return one(said, names: names)
+    }
+
+    private static func one(_ said: String, names: [String]) -> MusicOrder? {
         var words = split(said)
         guard words.count <= 24 else { return nil }
         func trimStart() { while let opener = openers.first(where: { words.starts(with: $0) }), words.count > opener.count { words.removeFirst(opener.count) } }
         func trimEnd() { while let end = trailers.first(where: { words.count > $0.count && words.suffix($0.count).elementsEqual($0) }) { words.removeLast(end.count) } }
+        func marked(_ text: String) -> String {
+            names.map { split($0).joined(separator: " ") }.sorted { $0.count > $1.count }.filter { !$0.isEmpty }.reduce(text) { replace($0, "\\b\(NSRegularExpression.escapedPattern(for: $1))\\b", "M") }
+        }
+        // A question about what he can do, before "can you" goes.
+        let thing = "(the |my |some |any )?(music|songs?|M)( app)?( (on|in|from|with) (this mac|my mac|M))?( for me)?"
+        if fits(replace(marked(words.joined(separator: " ")), "^((hey|hi|ok|okay|so|well|and) )?(jarvis )?", ""),
+                "(are you able to|do you know how to|is it possible( for you)? to) (play|control|use|open|put on) \(thing)|(do you have( any)? (access|a connection) to|are you connected to|do you (play|support|work with)) \(thing)|can you (control|access|use|connect to|work with) \(thing)|what can you do with \(thing)") { return .able }
         trimStart()
         // "Now" may be the end of a title.
         let now = words.last == "now" && words.dropLast().last != "right"
@@ -17,10 +34,11 @@ public enum MusicOrder: Equatable, Sendable {
 
         // "M" stands for the app. Said with "on" it only tells where, so it goes.
         var text = words.joined(separator: " "), named = false
-        for name in names.map({ split($0).joined(separator: " ") }).sorted(by: { $0.count > $1.count }) where !name.isEmpty {
-            text = replace(text, "\\b\(NSRegularExpression.escapedPattern(for: name))\\b", "M")
-        }
+        text = marked(text)
         if text.contains("M") { named = true }
+        text = replace(text, "^M( app)? (?=(please |can you |could you )?(play|pause|stop|skip|next|resume|open)\\b)", "")
+        if fits(text, "(turn|switch|put) on (the )?M( app)?") { return .resume }
+        if named { text = replace(text, " and (then )?(play|start) (it|that|them)$", "") }
         if fits(text, "(open|open up|launch|start|start up|go to) (the )?M( app)?") { return .open }
         text = replace(text, "^(open|open up|launch|start|start up|go to|go into|use|using|with|on|in) (the )?M( app)?( and| then)* ", "")
         let atEnd = fits(text, ".*M( app)?")
@@ -30,9 +48,18 @@ public enum MusicOrder: Equatable, Sendable {
         trimStart(); trimEnd()
         text = words.joined(separator: " ")
 
+        // Other ways to say "play".
+        text = replace(text, "^((would you |do you )?mind|how about|what about|try|start|you) (?=playing |putting on |to play |should play )", "")
+        text = replace(text, "^(playing|to play|should play) ", "play ")
+        text = replace(text, "^(putting on|switch on|turn on|throw on|get) (?=.*\\b(music|songs?|tunes?|album|playlist|M)\\b)", "play ")
+        text = replace(text, "^(put|turn|switch) (.*\\b(?:music|songs?|tunes?|M)) on$", "play $2")
+        if named { text = replace(text, "^(played|plays|pay|search( for)?|look up|look for|find|queue up|queue|put(?! on)) (me )?", "play ") }
+        text = replace(text, "^((i|we) )?(need|feel like|am in the mood for|im in the mood for|would like|id like|want) (?=(to hear |to listen to )?(some |a |an )?(.* )?(music|songs?|tunes?)$)", "play ")
+        text = replace(text, "^play (to hear|to listen to|hearing|listening to) ", "play ")
+
         let music = "(music|song|track|tune|playback|M)", this = "(the |this |that |my |some )?"
         if fits(text, "(pause|stop|stop playing|pause playing|switch off|turn off) \(this)\(music)|pause( it| that| this)?|stop playing( it)?") { return .pause }
-        if fits(text, "(resume|unpause|continue|carry on|carry on with|keep playing|start|play|restart) \(this)\(music)|resume|unpause|(play|start playing|put on)( me)?( some| the| my)? (music|something|anything)|play|start playing|press play") { return .resume }
+        if fits(text, "(resume|unpause|continue|carry on|carry on with|keep playing|start|play|restart) \(this)\(music)|resume|unpause|(play|start playing|put on)( me)?( some| the| my| any| a)? (music|songs?|tunes?|something|anything|M)|(hear|listen to)( some| the| my| any| a)? (music|songs?|tunes?)|play|start playing|press play") { return .resume }
         if fits(text, "((play|go to|skip to|jump to|put on) )?(the )?next( (song|track|one|tune))?|skip( (it|this|that|the))?( (song|track|one|tune))?|(a |play )?(different|another) (song|track|one)( please)?") { return .next }
         if fits(text, "((play|go to|go back to|back to|skip to) )?(the )?(previous|last) (song|track|one|tune)( again)?|go back (a|one) (song|track)") { return .previous }
         if fits(text, "(whats|what is|what) (this|that|the)( \(music))?( (called|playing|name))?( on M)?|(what|which) \(music) (is )?(this|that|it|playing|on)( playing| on)?( is| is it)?|(whats|what is|what song is)( that| this)?( currently)? playing( on M)?|(who|whos|who is) (sings|singing) (this|that|it)( \(music))?|(whats|what is) the name of (this|that|the) \(music)") , !fits(text, "(whats|what is|what) (this|that|the)") { return .what }
@@ -48,7 +75,7 @@ public enum MusicOrder: Equatable, Sendable {
         // "Put on the kettle" and "listen to me" are no music, unless he says so.
         if !sure, !text.hasPrefix("play "), !text.hasPrefix("start playing ") { return nil }
         if !sure, fits(wanted, "(it|that|this|along|with|at|around|out|down|up|back|nice|dumb|dead|safe|fair|hard|ball|for|against|to|in|and|or|like|hooky|possum)( .*)?|(the |a )?(devils advocate|chess|cards|football|cricket|tennis|golf|poker|hide and seek|tic tac toe|noughts and crosses|twenty questions)( .*)?|(a|an|the|my|his|her|your) (small |big |key |important )?(role|part|game|trick|joke|prank|video|recording|voicemail|message|podcast|film|movie)( .*)?") { return nil }
-        let clean = replace(wanted, "^(the |a )?(song|track|tune)( called| named)? ", "")
+        let clean = replace(wanted, "^(the |a |this |that )?(song|track|tune)( for me| for us)?( called| named)? ", "")
         return clean.isEmpty || fits(clean, "(the|a|an|some|by|my)") ? nil : .play(clean)
     }
 
