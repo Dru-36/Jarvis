@@ -222,7 +222,7 @@ final class Around {
     let around = Around(), key = FakeKeeper(), groqKey = FakeKeeper(), free = FakeFree()
     var judges: [Settings.Judge] = []
 
-    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), notePause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil) {
+    init(_ list: [SessionFact]? = nil, patience: Duration = .seconds(60), offer: Duration = .seconds(60), simplePause: Duration = .seconds(60), notePause: Duration = .seconds(60), falseAlarm: Duration = .seconds(60), decision: Duration = .seconds(60), notes: Notebook? = nil, worker: FakeWorker? = nil, researcher: FakeResearcher? = nil, music: FakeMusic? = nil) {
         sessions = FakeSessions(list ?? [
             SessionFact(id: "s1", folder: "/x/ledger-api", project: "ledger-api", title: "Payouts", state: .finished, since: Date(timeIntervalSinceNow: -600)),
             SessionFact(id: "s2", folder: "/x/trip-planner", project: "trip-planner", title: "Maps", state: .working, since: Date(timeIntervalSinceNow: -60)),
@@ -232,7 +232,7 @@ final class Around {
             makeKey: { [unowned self] in let k = FakeKey(); keys.append(k); return k },
             makeThinker: { [unowned self] in addresses.append($0); judges.append($1); return thinker },
             makeSpeaker: { [unowned self] in voices.append($0); return speaker },
-            keys: [.gemini: key, .groq: groqKey], free: free, local: FakeLocal(), online: { [around] in around.online }, notes: notes, worker: worker, researcher: researcher, open: { [around] in around.opened.append($0) },
+            keys: [.gemini: key, .groq: groqKey], free: free, local: FakeLocal(), online: { [around] in around.online }, notes: notes, worker: worker, researcher: researcher, music: music, open: { [around] in around.opened.append($0) },
             ownerIsHeard: { [around] in around.heard }, now: { [around] in around.clock }, askAgain: .milliseconds(30),
             pause: .milliseconds(60), simplePause: simplePause, sentencePause: simplePause, notePause: notePause, offer: offer, patience: patience, decision: decision, seen: .milliseconds(20), verdict: .milliseconds(300), falseAlarm: falseAlarm))
         wiring.start()
@@ -897,10 +897,11 @@ actor FakeWaker: Waking {
     /// S8. Only these files may write anything: his notes, the settings, the list of the voice's own files, the two test modes,
     /// and for tasks the copies for undo and the two settings files that Claude is started with. None of those holds what was said.
     /// A workflow is the one exception: its page, which the owner asked for, names the questions they approved. Its gate notes only links.
+    /// Of music he keeps the songs he has found, by the name they were asked for, and how loud it was.
     /// The free models have a list of counts and times (see theNextOneTakesOver).
     @Test func noPartWritesDownWhatYouSay() throws {
         for (name, text) in try Self.sources()
-        where !["Memory/Notebook.swift", "Mac/Settings.swift", "Voice/FileCheck.swift", "Mac/Demo.swift", "Mac/Check.swift", "Work/Keeper.swift", "Work/Worker.swift", "Work/Researcher.swift", "Work/main.swift", "Deep/FreeModels.swift"].contains(name) {
+        where !["Memory/Notebook.swift", "Mac/Settings.swift", "Voice/FileCheck.swift", "Mac/Demo.swift", "Mac/Check.swift", "Work/Keeper.swift", "Work/Worker.swift", "Work/Researcher.swift", "Work/main.swift", "Work/MusicHand.swift", "Deep/FreeModels.swift"].contains(name) {
             for word in ["write(to:", "createFile", "UserDefaults", "forWritingTo", "forWritingAtPath", "forUpdating", "NSLog", "Logger(", "os_log",
                          "print(", "fopen(", "OutputStream", "O_CREAT"] {
                 #expect(!text.contains(word), "\(name) uses \(word)")

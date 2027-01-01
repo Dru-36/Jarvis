@@ -14,6 +14,13 @@ extension LocalAnswer: LocalThinker {}
 extension Waker: Waking {}
 extension ProjectReader: ProjectSource {}
 extension Worker: Working {}
+extension MusicHand: Playing {
+    /// Nil without a card in the app. The cards aren't part of the project.
+    static func his(claude: URL?, resources: URL, place: URL) -> MusicHand? {
+        guard let card = MusicCard.read(in: resources.appending(path: "apps")) else { return nil }
+        return MusicHand(card: card, claude: claude, gate: Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Helpers/jarvis-gate"), place: place)
+    }
+}
 
 extension Worker {
     /// `home` is where the owner's rules and notes are.
@@ -148,6 +155,7 @@ enum Connection {
             online: { Connection.isThere }, notes: notes,
             worker: Demo.on ? nil : Worker.his(claude: claude, home: home, place: support.appending(path: "tasks"), notes: notes?.folder),
             researcher: Demo.on ? nil : Researcher.his(claude: claude, home: home, place: support.appending(path: "workflows"), notes: notes?.folder),
+            music: Demo.on ? nil : MusicHand.his(claude: claude, resources: resources, place: support.appending(path: "music")),
             open: { if !NSWorkspace.shared.open($0) { NSWorkspace.shared.activateFileViewerSelecting([$0]) } }, ownerIsHeard: { !Demo.on && OtherApps.hearTheOwner() }))
         if !hidden { MenuBar.allowPasting() }
         if !hidden { menu = MenuBar(wiring: wiring, voices: Voices.offered(files: files, list: list), demo: Demo.on) }

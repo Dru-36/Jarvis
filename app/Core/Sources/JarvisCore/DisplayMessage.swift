@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 public enum DisplayMessage: Equatable, Sendable {
-    case sessions([SessionFact]), listening, level(Float), heard(String), thinking(claude: Bool, by: String? = nil)
+    case sessions([SessionFact]), listening, level(Float), heard(String), thinking(claude: Bool, by: String? = nil, doing: String? = nil)
     case speaking(Reply, Spoken, loudness: [Float]), news(String), idle
     case view(small: Bool)      // work mode: a slim strip over the owner's work
 
@@ -22,9 +22,10 @@ public enum DisplayMessage: Equatable, Sendable {
             return ["type": "level", "value": Self.number(value)]
         case .heard(let text):
             return ["type": "heard", "text": text]
-        case .thinking(let claude, let by):
+        case .thinking(let claude, let by, let doing):
             var out: [String: Any] = ["type": "thinking", "claude": claude]
             out["by"] = by
+            out["doing"] = doing
             return out
         case .speaking(let reply, let spoken, let loudness):
             var out: [String: Any] = [
@@ -39,6 +40,8 @@ public enum DisplayMessage: Equatable, Sendable {
             ]
             out["about"] = reply.about
             out["by"] = reply.by
+            out["note"] = reply.note
+            if !reply.choices.isEmpty { out["choices"] = reply.choices }
             return out
         case .news(let text):
             return ["type": "news", "text": text]

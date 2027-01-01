@@ -73,7 +73,7 @@ const box = [], seen = e => { for (let n = e; n && n !== document.body; n = n.pa
 const add = (name, e) => { if (e && seen(e) && e.textContent.trim()) { const r = e.getBoundingClientRect(); box.push({ name, x: r.x, y: r.y, w: r.width, h: r.height }); } };
 document.querySelectorAll('.m-l').forEach((e, i) => add('label ' + e.querySelector('b').textContent, e));
 add('more', document.querySelector('.m-more')); add('panel', document.querySelector('.m-panel'));
-const him = document.querySelector('.cap .him'); if (him && him.querySelector('span.on')) add('caption', him); for (const n of ['voice', 'was', 'you', 'mark', 'hint']) add(n, document.querySelector('.cap .' + n));
+const him = document.querySelector('.cap .him'); if (him && him.querySelector('span.on')) add('caption', him); for (const n of ['voice', 'was', 'you', 'picks', 'song', 'mark', 'hint']) add(n, document.querySelector('.cap .' + n));
 let small = [], cut = [];
 document.querySelectorAll('#words *').forEach(e => { if (!e.childNodes.length || !seen(e) || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return; if (parseFloat(getComputedStyle(e).fontSize) < 13) small.push(e.textContent); });
 const p = document.querySelector('.m-panel'); if (p && seen(p)) { if (p.scrollWidth > p.clientWidth + 1) cut.push('panel is wider than its space'); if (p.scrollHeight > p.clientHeight + 1) cut.push('panel is taller than its space'); }
@@ -194,6 +194,12 @@ def work():
                 send(c, M["idle"])
                 picture(c, f"{tag}-answered-{name}", 1.0)
                 check(c.run(strip)[3] <= 190, f"{tag}: the strip stays slim with the answer '{name}' ({c.run(strip)[3]:.0f} high)")
+            send(c, {"type": "speaking", "text": "Blinding Lights, sir. Do keep the dancing tasteful.", "claude": False, "panel": {"kind": "none"}, "note": "Blinding Lights, The Weeknd. In Tunebox"})
+            picture(c, f"{tag}-song", .6)
+            send(c, {"type": "speaking", "text": "Jeff Buckley or Leonard Cohen, sir?", "claude": False, "panel": {"kind": "none"}, "choices": ["Jeff Buckley", "Leonard Cohen"]})
+            picture(c, f"{tag}-choices", .6)
+            check(c.run(strip)[3] <= 190, f"{tag}: the strip stays slim with a choice")
+            pick_second(c, f"{tag}: ")
             rects = [json.loads(t) for t in c.run("return jarvis.sent") if '"shape"' in t][-1]["rects"]
             check(len(rects) == 1 and abs(rects[0][2] - sw) < 3, f"{tag}: the strip catches clicks and nothing else does ({rects})")
             send(c, M["session"])
@@ -216,6 +222,22 @@ def work():
             a = stats(c)["frames"]; time.sleep(.5)
             check(not stats(c)["visible"] and stats(c)["frames"] == a, f"{tag}: the strip goes too when nobody talks")
             finish(c, tag)
+
+
+def pick_second(c, tag):
+    """Clicks the second of two buttons, as the owner would."""
+    at = "const b = [...document.querySelectorAll('.pick')].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }); return b"
+    b = c.run(at)
+    rects = [json.loads(t) for t in c.run("return jarvis.sent") if '"shape"' in t][-1]["rects"]
+    x, y = b[1][0] + b[1][2] / 2, b[1][1] + b[1][3] / 2
+    check(len(b) == 2 and all(r[3] >= 44 for r in b) and any(q[0] <= x <= q[0] + q[2] and q[1] <= y <= q[1] + q[3] for q in rects), f"{tag}two buttons, big enough and inside a shape that catches clicks ({b})")
+    before = len([t for t in c.run("return jarvis.sent") if '"click"' in t])
+    for _ in range(2):
+        for kind in ("mousePressed", "mouseReleased"):
+            c.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+    time.sleep(.3)
+    clicks = [json.loads(t) for t in c.run("return jarvis.sent") if '"click"' in t][before:]
+    check(clicks == [{"type": "click", "approve": True, "id": "choice-1"}] and c.run(at) == [], f"{tag}a click picks once, and the buttons go ({clicks})")
 
 
 def stage_alpha(c):
@@ -266,6 +288,21 @@ def behaviour():
         send(c, {"type": "thinking", "claude": False}); send(c, part("Then there is no light to scatter.")); time.sleep(.3)
         check(c.run(texts) == ["", "and at night", "Then there is no light to scatter."], "and go when he answers it")
 
+        # Music: what he is doing, the song under his words at once, and two buttons when he has to ask.
+        send(c, {"type": "heard", "text": "play hallelujah"}); send(c, {"type": "thinking", "claude": False, "doing": "Finding it for Tunebox"}); time.sleep(.3)
+        check(c.run(who) == "Finding it for Tunebox", f"he shows what he is doing ({c.run(who)})")
+        send(c, part("One moment, sir.", by=None)); send(c, M["idle"]); send(c, {"type": "thinking", "claude": False, "doing": "Finding it for Tunebox"}); time.sleep(.3)
+        check(c.run(who) == "Finding it for Tunebox" and c.run(texts)[1] == "play hallelujah", f"also after he has said something, with the request still there ({c.run(texts)})")
+        song = "const e = document.querySelector('.cap .song'); return getComputedStyle(e).display === 'none' ? '' : e.textContent"
+        send(c, part("Hallelujah, sir.", by=None, note="Hallelujah, <b>Jeff</b> Buckley. In Tunebox")); time.sleep(.3)
+        check(c.run(song) == "Hallelujah, <b>Jeff</b> Buckley. In Tunebox", f"the song stands under his words while he speaks ({c.run(song)})")
+        layout_check(c, "song"); c.shot(str(out / "song.jpg"))
+        send(c, M["listening"]); send(c, part("Jeff Buckley or Leonard Cohen, sir?", by=None, choices=["Jeff Buckley", "Leonard Cohen"])); time.sleep(.4)
+        check(c.run(song) == "", "the song goes with the next words")
+        layout_check(c, "choices"); c.shot(str(out / "choices.jpg"))
+        send(c, M["listening"]); time.sleep(.3)
+        pick_second(c, "")
+
         # In a conversation his last answer stays while he listens, until the owner says something new.
         shown = "const v = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.textContent !== '' }; return [v('.cap .him'), v('.cap .you'), jarvis.scene.live.panel() !== null]"
         send(c, M["session"]); time.sleep(.3); send(c, M["listening"]); time.sleep(.3)
@@ -293,7 +330,7 @@ def behaviour():
         for kind in ("mousePressed", "mouseReleased"):
             c.call("Input.dispatchMouseEvent", type=kind, x=yes[0], y=yes[1], button="left", clickCount=1)
         time.sleep(.4)
-        clicks = [json.loads(x) for x in c.run("return jarvis.sent") if '"click"' in x]
+        clicks = [json.loads(x) for x in c.run("return jarvis.sent") if '"click"' in x and "choice-" not in x]
         check(clicks == [{"type": "click", "approve": True, "id": "a-1"}], f"clicking Approve sends one click ({clicks})")
         check(c.run("return [...document.querySelectorAll('.acts button')].every(b => b.disabled)"), "the buttons are off after a click")
         c.shot(str(out / "approved.jpg"))

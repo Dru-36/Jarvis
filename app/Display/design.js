@@ -117,24 +117,33 @@ const make = (tag, cls, text) => { const n = document.createElement(tag); if (cl
 
 // What is being said, like subtitles: who has the turn, your question, and his answer lighting word by word.
 const BARS = 13;
+const noteSign = () => {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', 'M6 12.2V3.4l7.5-1.6v8.6M6 12.2a2.1 1.7 0 1 1-4.2 0 2.1 1.7 0 0 1 4.2 0Zm7.5-1.8a2.1 1.7 0 1 1-4.2 0 2.1 1.7 0 0 1 4.2 0Z'); svg.append(path); return svg;
+};
 class Caption {
-  constructor(el) {
-    this.el = el; this.key = ''; this.spans = [];
+  constructor(el, pick) {
+    this.el = el; this.pick = pick; this.key = ''; this.offered = ''; this.spans = [];
     const voice = make('div', 'voice'), bars = make('div', 'bars'); bars.setAttribute('aria-hidden', 'true');
     this.bars = Array.from({ length: BARS }, () => { const b = make('i'); bars.append(b); return b; }); this.who = make('span'); voice.append(bars, this.who);
     this.was = make('p', 'was'); this.you = make('p', 'you'); this.him = make('p', 'him'); this.mark = make('p', 'mark'); this.hint = make('p', 'hint');
-    el.append(voice, this.was, this.you, this.him, this.mark, this.hint);
+    this.song = make('p', 'song'); this.songText = make('span'); this.song.append(noteSign(), this.songText); this.picks = make('div', 'picks');
+    el.append(voice, this.was, this.you, this.him, this.picks, this.song, this.mark, this.hint);
   }
   update(live, calm) {
     const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
     const asking = live.mode === 'listening' && !live.held || live.mode === 'thinking', turn = live.turn();
     this.el.dataset.mode = live.held ? 'idle' : live.mode; this.el.dataset.who = turn;
-    put(this.who, turn === 'you' ? 'You' : turn === 'him' ? 'Jarvis' : live.mode === 'thinking' ? (live.from ? 'Asking ' + live.from : 'Thinking') : live.mode === 'listening' ? 'Listening' : 'Jarvis');
+    put(this.who, turn === 'you' ? 'You' : turn === 'him' ? 'Jarvis' : live.mode === 'thinking' ? live.doing ? live.doing : (live.from ? 'Asking ' + live.from : 'Thinking') : live.mode === 'listening' ? 'Listening' : 'Jarvis');
     const now = clock();
     this.bars.forEach((b, i) => { const on = calm || !turn ? 0 : live.level * (.35 + .65 * Math.abs(Math.sin(now * (6 + i * 1.3) + i * 2.1))) * (1 - Math.abs(i - 6) / 9); b.style.transform = `scaleY(${(.14 + .86 * clamp(on * 1.3)).toFixed(3)})`; });
     put(this.you, asking ? live.asked : live.question); put(this.was, asking && live.asked.length < 90 ? live.before : '');
     put(this.hint, live.small ? 'Say \u201cgo on\u201d and I\u2019ll answer' : 'Say \u201cgo on\u201d or press Space, and I\u2019ll answer'); this.hint.classList.toggle('on', live.hint());
     this.mark.hidden = !live.from || asking; put(this.mark, live.from ? 'From ' + live.from : ''); this.mark.classList.toggle('on', live.mode !== 'speaking');
+    this.song.hidden = !live.note || asking; put(this.songText, live.note);
+    const offered = asking ? '' : JSON.stringify(live.choices);
+    if (offered !== this.offered) { this.offered = offered; this.picks.textContent = ''; if (!asking) live.choices.forEach((text, n) => { const b = make('button', 'pick', text); b.onclick = () => this.pick(n); this.picks.append(b); }); }
+    this.picks.hidden = !this.picks.children.length;
     if (asking) { this.key = ''; return; }
     const W = live.words; if (!W.length) { this.him.textContent = ''; this.key = ''; return; }
     const { lead, from, to } = live.page(), key = live.say + ':' + from;
@@ -197,7 +206,7 @@ class Cortex {
     this.art = null; this.old = null;
     root.textContent = ''; root.className = 'layer mind';
     const NS = 'http://www.w3.org/2000/svg'; this.svg = document.createElementNS(NS, 'svg'); this.svg.setAttribute('class', 'm-lines'); this.svg.setAttribute('aria-hidden', 'true');
-    this.more = make('p', 'm-more'); this.pan = make('section', 'm-panel'); this.pan.setAttribute('aria-live', 'polite'); const cap = make('div', 'cap'); this.cap = new Caption(cap);
+    this.more = make('p', 'm-more'); this.pan = make('section', 'm-panel'); this.pan.setAttribute('aria-live', 'polite'); const cap = make('div', 'cap'); this.cap = new Caption(cap, n => hooks.pick(n));
     this.cap.him.onclick = () => hooks.stop();
     root.append(this.svg, this.more, this.pan, cap);
   }

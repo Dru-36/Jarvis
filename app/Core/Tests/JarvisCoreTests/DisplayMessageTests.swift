@@ -19,6 +19,11 @@ private let session = SessionFact(id: "s1", folder: "/tmp/ledger-api", project: 
 @Test func levelShape() throws { try same(.level(0.42), #"{"type":"level","value":0.42}"#) }
 @Test func heardShape() throws { try same(.heard("what's happening in"), #"{"type":"heard","text":"what's happening in"}"#) }
 @Test func whoAnswersShape() throws { try same(.thinking(claude: false, by: "Groq"), #"{"type":"thinking","claude":false,"by":"Groq"}"#) }
+@Test func whatHeDoesShape() throws { try same(.thinking(claude: false, doing: "Finding it"), #"{"type":"thinking","claude":false,"doing":"Finding it"}"#) }
+@Test func noteAndChoicesShape() throws {
+    try same(.speaking(Reply(say: "Which?", panel: .none, usedClaude: false, note: "A, B", choices: ["A", "B"]), Spoken(wav: Data(), words: [], seconds: 0), loudness: []),
+             #"{"type":"speaking","text":"Which?","words":[],"loudness":[],"claude":false,"panel":{"kind":"none"},"note":"A, B","choices":["A","B"]}"#)
+}
 @Test func thinkingShape() throws { try same(.thinking(claude: true), #"{"type":"thinking","claude":true}"#) }
 @Test func speakingShape() throws {
     let project = ProjectFact(folder: "/tmp/ledger-api", name: "ledger-api", branch: "main",

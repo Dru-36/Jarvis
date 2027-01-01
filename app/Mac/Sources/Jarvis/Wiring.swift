@@ -86,6 +86,24 @@ protocol Researching: Sendable {
     var isBusy: Bool { get async }
 }
 
+/// Plays music in another app, with a fixed list of orders.
+protocol Playing: Sendable {
+    var card: MusicCard { get }
+    func known(_ wanted: String) async -> Song?
+    func find(_ wanted: String) async throws -> [Song]
+    func forgetLast() async -> Bool
+    func asksFirst() async -> Bool
+    func play(_ song: Song, for wanted: String) async throws -> Song
+    func open() async throws
+    func resume() async throws -> Song?
+    func pause() async throws
+    func skip(back: Bool) async throws -> Song?
+    func playing() async throws -> Song?
+    func volume(_ change: @Sendable (Int) -> Int) async throws
+    func soften() async
+    func restore() async
+}
+
 @MainActor protocol Display: AnyObject {
     var onEscape: (() -> Void)? { get set }
     var onStop: (() -> Void)? { get set }       // Space, or a click on his words
@@ -127,6 +145,7 @@ protocol Researching: Sendable {
     var notes: Notebook?                    // his memory; without it he has none
     var worker: (any Working)?              // tasks; without it he only looks
     var researcher: (any Researching)?      // workflows
+    var music: (any Playing)?               // without it he plays nothing
     var open: (URL) -> Void = { _ in }      // shows a finished page
     var ownerIsHeard: () -> Bool = { false }            // a call or dictation in another app: no moment to speak
     var now: () -> Date = { Date() }
@@ -211,7 +230,7 @@ protocol Researching: Sendable {
     private var hand: String?                       // the request for which the talk key was pressed
     private var shows = 0                           // how often he has asked
     private var cameToAsk = false                   // nobody had called him, so he goes again after the answer
-    private enum Offer { case start(ApprovalRequest, folder: String), which(String, only: SessionFact?), undo, flow(ApprovalRequest, FlowPlan, free: String?), page(URL), free(String) }
+    private enum Offer { case start(ApprovalRequest, folder: String), which(String, only: SessionFact?), undo, flow(ApprovalRequest, FlowPlan, free: String?), page(URL), free(String), songs([Song], wanted: String) }
     private var offer: Offer? { didSet { if offer == nil { offered = nil } } }
     private var offered: String?                    // the words that made the offer. Any others end it
     private var offerTurn: Int?                     // it is still to be said in this turn, after other sentences
@@ -224,6 +243,12 @@ protocol Researching: Sendable {
     private var flowStopped = false                 // and the owner has changed their mind meanwhile
     private var lastPage: URL?
     private var shown: [SessionFact] { sessions + [flow].compactMap { $0 } }
+
+    // Music. Its orders and the change of its volume go one after the other.
+    private let musicJobs = Line()
+    private var soft = false                        // it is, while anybody talks
+    private var finding: String?                    // what he does meanwhile, for the display after he has said "One moment"
+    private var quips = Int.random(in: 0..<4)
 
     private var announcer = Announcer()
     private var news: [String] = []                 // his own, so that they don't bring the sphere
@@ -437,7 +462,7 @@ protocol Researching: Sendable {
         talkKey = nil
         await parts.worker?.shutDown()
         await parts.researcher?.stop()
-        let done = [earJobs.add {}, claudeJobs.add {}]
+        let done = [earJobs.add {}, claudeJobs.add {}, musicJobs.add {}]
         for job in done { await job.value }
     }
 
@@ -520,6 +545,10 @@ protocol Researching: Sendable {
             for effect in conversation.on(event, now: Date()) { carryOut(effect) }
         }
         carryingOut = false
+        if let music = parts.music, soft != (conversation.mode != .idle) {
+            soft.toggle()
+            musicJobs.add { [soft] in if soft { await music.soften() } else { await music.restore() } }
+        }
         if conversation.mode == .idle { called = false; asksToForget = false; aloud = false; asking = nil; hand = nil; offer = nil; cameToAsk = false }
         waitToBeCalled()
     }
@@ -662,6 +691,15 @@ protocol Researching: Sendable {
             if answer == .refuse || says(text, answer, yesTo: request) { return .close(parts.pause) }
             if answer == .approve { return .close(parts.simplePause) }          // "approve" may go on: "approve delete"
         }
+        if let card = parts.music?.card {
+            if case .songs(let songs, _)? = offer, MusicOrder.choice(text, of: songs) != nil || isAnswer(text) == false { return .close(parts.pause) }
+            switch MusicOrder.find(text, names: [card.name] + card.heard) {
+            case .play?: return .listenOn(HandOver.isUnfinished(text) ? parts.notePause : parts.sentencePause)     // a title may end anyhow
+            case .open?: return .listenOn(parts.sentencePause)      // "and play ..."
+            case .some: return .close(parts.simplePause)
+            case nil: break
+            }
+        }
         if parts.worker != nil {
             if TaskOrder.find(text) != nil { return .close(parts.simplePause) }
             if case .which? = offer, Understand.project(in: text, sessions: sessions) != nil { return .close(parts.simplePause) }
@@ -791,7 +829,11 @@ protocol Researching: Sendable {
 
         aloud = HandOver.thinksAloud(text).alone
         if aloud { return reply(named("Of course") + " Say go on when you're done.", turn) }
+        var songs: (list: [Song], wanted: String)?
+        if case .songs(let list, let wanted)? = offer { songs = (list, wanted) }
         if await decided(text, turn: turn) { return }
+        guard turn == conversation.turn else { return }
+        if await music(text, choosing: songs, turn: turn) { return }
         guard turn == conversation.turn else { return }
         if await workflow(text, turn: turn) { return }
         guard turn == conversation.turn else { return }
@@ -1094,6 +1136,11 @@ protocol Researching: Sendable {
 
     /// On the display. Only for what it shows, and not in the moment it changed.
     private func clicked(approve: Bool, id: String) {
+        if id.hasPrefix("choice-") {
+            guard case .songs(let songs, _)? = offer, let n = Int(id.dropFirst(7)), songs.indices.contains(n) else { return }
+            if conversation.mode == .speaking { on(.yourTurn) }
+            return on(.paused(songs[n].artist))         // as if it had been said
+        }
         guard let shown = onScreen, shown.id == id, shown.since.duration(to: .now) >= .milliseconds(400) else {
             if let first = pending.first { present(first) }
             return
@@ -1191,7 +1238,7 @@ protocol Researching: Sendable {
             guard let session = Understand.project(in: text, sessions: sessions) ?? (yes == true ? only : nil) else { break }
             await propose(work, session: session, turn: turn)
             return true
-        case nil: break
+        case .songs?, nil: break
         }
 
         switch TaskOrder.find(text) {
@@ -1219,9 +1266,130 @@ protocol Researching: Sendable {
         return true
     }
 
+    // MARK: Music
+
+    /// Whether these words were about music. He only ever gives the orders on the app's card.
+    private func music(_ text: String, choosing: (list: [Song], wanted: String)?, turn: Int) async -> Bool {
+        guard let hand = parts.music else { return false }
+        let app = hand.card.name, chosen = choosing.flatMap { MusicOrder.choice(text, of: $0.list) }, order = MusicOrder.find(text, names: [app] + hand.card.heard)
+        let declined = choosing != nil && isAnswer(text) == false
+        if choosing != nil { offer = nil }
+        guard chosen != nil || order != nil || declined else { return false }
+        // What the music app says is for the owner alone. No model is told.
+        if exchangeTurn == turn, !exchanges.isEmpty { exchanges[exchanges.count - 1].hidden = true }
+        freeLast = false
+        defer { if turn == conversation.turn { finding = nil } }
+        do {
+            if let choosing, let chosen { try await play(choosing.list[chosen], for: choosing.wanted, hand, turn); return true }
+            guard let order else { reply(named("Very well"), turn); return true }
+            switch order {
+            case .play(let wanted):
+                if let song = await hand.known(wanted) { try await play(song, for: wanted, hand, turn); return true }
+                guard turn == conversation.turn else { return true }
+                guard parts.online() else { reply(named("There's no internet connection") + " So I can't look it up.", turn); return true }
+                busy("Finding it for \(app)")
+                on(.reply(Self.line(named("One moment")), turn: turn, last: false))
+                let songs = try await hand.find(wanted)
+                guard turn == conversation.turn else { return true }
+                if songs.count == 2 {
+                    finding = nil
+                    (offer, offerTurn) = (.songs(songs, wanted: wanted), turn)      // "One moment" may still be to come
+                    let artists = songs.map { MusicHand.first($0.artist) }, said = named(artists.joined(separator: " or "), "?")
+                    offered = said
+                    on(.reply(Reply(say: said, panel: .none, usedClaude: false, choices: artists), turn: turn, last: true))
+                } else if let song = songs.first { try await play(song, for: wanted, hand, turn) }
+                else { finding = nil; reply(named("I couldn't find \(Speech.clean(wanted, limit: 80))") + " Try it with the artist's name.", turn) }
+            case .open:
+                try await ordered(hand, turn) { try await hand.open() }
+                done("Here it is", nil, turn)
+            case .pause:
+                try await ordered(hand, turn) { try await hand.pause() }
+                done("Paused", nil, turn)
+            case .resume:
+                let on = try await ordered(hand, turn) { try await hand.resume() }
+                if let on { done("As you were", on, turn) } else { reply(named("There's nothing to carry on with") + " Tell me what to play.", turn) }
+            case .next, .previous:
+                let on = try await ordered(hand, turn) { try await hand.skip(back: order == .previous) }
+                if let on { done(MusicHand.plain(Speech.clean(on.title, limit: 80)), on, turn) } else { done(order == .next ? "Skipped" : "Back one", nil, turn) }
+            case .what:
+                let on = try await ordered(hand, turn) { try await hand.playing() }
+                if let on { done("That's \(MusicHand.plain(Speech.clean(on.title, limit: 80))) by \(MusicHand.first(Speech.clean(on.artist, limit: 80)))", on, turn) } else { reply(named("Nothing is playing"), turn) }
+            case .louder(let up):
+                try await ordered(hand, turn) { try await hand.volume { $0 + (up ? 15 : -15) } }
+                done(up ? "Louder it is" : "Softer it is", nil, turn)
+            case .volume(let n):
+                try await ordered(hand, turn) { try await hand.volume { _ in n } }
+                done("Volume at \(n)", nil, turn)
+            case .wrong:
+                reply(await hand.forgetLast() ? named("My mistake") + " Say it again with the artist's name." : named("I haven't played you anything yet"), turn)
+            }
+        } catch {
+            guard turn == conversation.turn else { return true }
+            finding = nil
+            reply(why(music: error, app), turn)
+        }
+        return true
+    }
+
+    private func play(_ song: Song, for wanted: String, _ hand: any Playing, _ turn: Int) async throws {
+        guard turn == conversation.turn else { return }
+        let on = try await ordered(hand, turn) { try await hand.open(); return try await hand.play(song, for: wanted) }
+        guard turn == conversation.turn else { return }
+        let title = MusicHand.plain(Speech.clean(on.title, limit: 80)), artist = MusicHand.first(Speech.clean(on.artist, limit: 80))
+        guard MusicHand.fits(on, song) else { return done("That one wouldn't play. It has put on \(title) by \(artist) instead", on, turn) }
+        quips += 1
+        switch quips % 4 {
+        case 0: done(title, on, turn, more: " Do keep the dancing tasteful.")
+        case 1: done("\(title) by \(artist)", on, turn)
+        case 2: done(title, on, turn, more: " I'll assume it's for work.")
+        default: done(title, on, turn, more: " I'll be quiet, then.")
+        }
+    }
+
+    /// Carries it out after what came before. The microphone closes first, or he would take the singer for the owner.
+    @discardableResult private func ordered<T: Sendable>(_ hand: any Playing, _ turn: Int, _ job: @escaping @Sendable () async throws -> T) async throws -> T {
+        guard turn == conversation.turn else { throw CancellationError() }
+        if conversation.overhears { on(.yourTurn) }
+        if await hand.asksFirst(), turn == conversation.turn {
+            busy("Waiting for you to choose Allow")
+            on(.reply(Self.line(named("Your Mac will ask whether I may control \(hand.card.name)") + " Please choose Allow."), turn: turn, last: false))
+        }
+        var result: Result<T, Error>?
+        await musicJobs.add { [unowned self] in
+            guard turn == conversation.turn else { return }
+            do { result = .success(try await job()) } catch { result = .failure(error) }
+        }.value
+        guard let result else { throw CancellationError() }
+        return try result.get()
+    }
+
+    private func busy(_ what: String) {
+        finding = what
+        parts.display.send(.thinking(claude: false, doing: what))
+    }
+
+    /// Said and done: he goes again, and the music is as loud as before.
+    private func done(_ text: String, _ song: Song?, _ turn: Int, more: String = "") {
+        guard turn == conversation.turn else { return }
+        finding = nil
+        let note = song.map { "\(MusicHand.plain(Speech.clean($0.title, limit: 60))), \(MusicHand.first(Speech.clean($0.artist, limit: 40))). In \(parts.music?.card.name ?? "")" }
+        if let first = pending.first { present(first) } else { on(.lastWord) }
+        on(.reply(Reply(say: named(text) + more, panel: .none, usedClaude: false, note: note), turn: turn, last: true))
+    }
+
+    private func why(music error: Error, _ app: String) -> String {
+        switch error as? MusicError {
+        case .notAllowed: named("I may not control \(app)") + " You can allow it in System Settings, under Privacy and Security, Automation."
+        case .missing: "I can't find \(app) on this Mac."
+        case .closed: named("\(app) isn't open")
+        case .noClaude: "I can't find Claude Code on this Mac, so I can't look songs up."
+        default: named("That didn't work") + " Please ask me once more."
+        }
+    }
+
     // MARK: Workflows
 
-    private var offersPage: Bool { if case .page? = offer { true } else { false } }
+    private var offersPage: Bool { switch offer { case .page?, .songs?: true; default: false } }
 
     /// Whether these words were about a workflow.
     private func workflow(_ text: String, turn: Int) async -> Bool {
@@ -1681,7 +1849,10 @@ protocol Researching: Sendable {
             parts.display.appear()
             parts.display.send(.speaking(reply, spoken, loudness: loudness))
         } ended: { [weak self] in
-            self?.on(.finishedSpeaking(turn: turn))
+            guard let self else { return }
+            on(.finishedSpeaking(turn: turn))
+            // Still at it, or the display would take him for done.
+            if let finding, turn == conversation.turn, conversation.mode == .thinking { parts.display.send(.thinking(claude: false, doing: finding)) }
         }
     }
 }

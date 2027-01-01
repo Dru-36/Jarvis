@@ -10,13 +10,17 @@ public struct Reply: Equatable, Sendable {
     public var panel: Panel
     public var usedClaude: Bool
     public var by: String?          // the model that answered, for the display
+    public var note: String?        // one small line under his words, such as the song that is on
+    public var choices: [String]    // buttons for a question with two answers
 
-    public init(say: String, about: String? = nil, panel: Panel, usedClaude: Bool, by: String? = nil) {
+    public init(say: String, about: String? = nil, panel: Panel, usedClaude: Bool, by: String? = nil, note: String? = nil, choices: [String] = []) {
         self.say = say
         self.about = about
         self.panel = panel
         self.usedClaude = usedClaude
         self.by = by
+        self.note = note
+        self.choices = choices
     }
 }
 

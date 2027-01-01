@@ -56,13 +56,19 @@
 .mind .cap .hint { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; font-size: 16px; line-height: 20px; color: #e8b483; opacity: 0; transition: opacity 200ms ease-out; }
 .mind .cap .hint.on { opacity: 1; }
 
+.mind .cap .song { display: flex; align-items: center; gap: 9px; font-size: 17px; line-height: 24px; color: #ffc37a; } .mind .cap .song[hidden], .mind .cap .picks[hidden] { display: none; }
+.mind .cap .song svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.mind .cap .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 5px; pointer-events: auto; }
+.mind .cap .pick { font: inherit; font-size: 18px; min-height: 44px; max-width: 260px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 8px 24px; color: #ffe9cd; background: #1a0b06cc; border: 1px solid #a86a3a; border-radius: 3px; text-shadow: none; transition: transform 140ms var(--ease); }
+.mind .cap .pick:active { transform: scale(.97); }
+
 /* Work mode: a slim strip over the owner's work, with a small sphere in its round end. */
 .small #gl { width: 146px; height: 146px; inset: auto; border-radius: 50%; z-index: 1; pointer-events: none; }
 .small .cap { left: 50%; bottom: var(--floor, 36px); width: min(700px, calc(100% - 48px)); min-height: 150px; border-radius: 75px; background: #0f0703; border: 1px solid #6b3a1b; box-shadow: 0 20px 60px #14080280; padding: 15px 52px 15px 176px; justify-content: center; align-items: flex-start; gap: 4px; text-align: left; text-shadow: none; pointer-events: auto; }
 .small .cap .him { font-size: 22px; line-height: 1.32; } .small .cap .you { font-size: 21px; line-height: 1.32; }
 .small .cap .was, .small .m-l, .small .m-lines, .small .m-more, .small .cap:is([data-mode=speaking], [data-mode=idle]) .you { display: none; }
 .small .cap[data-mode=listening] .you { -webkit-line-clamp: 2; }
-.small .cap .mark { margin-top: 0; }
+.small .cap .mark { margin-top: 0; } .small .cap .picks { justify-content: flex-start; margin-top: 3px; }
 .small .cap .hint { position: static; margin: 0; display: none; } .small .cap .hint.on { display: block; }
 
 /* An approval must show its buttons without scrolling, even with a long command on a small screen. */

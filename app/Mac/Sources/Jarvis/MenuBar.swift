@@ -81,7 +81,7 @@ import JarvisCore
         var items = [text(list.isEmpty ? "No Claude Code sessions" : list.count == 1 ? "1 Claude Code session" : "\(list.count) Claude Code sessions")]
         items += list.prefix(15).map { text("\($0.project): \(words[$0.state] ?? "")") }
         if list.count > 15 { items.append(text("and \(list.count - 15) more")) }
-        return items + [.separator(), text("He also reads a project's changes when you ask about it"), text("Your notes too, in the folder Second Brain"), text("He changes nothing except your notes, and what you approve in a task")]
+        return items + [.separator(), text("He also reads a project's changes when you ask about it"), text("Your notes too, in the folder Second Brain"), text("He changes nothing except your notes, the music, and what you approve in a task")]
     }
 
     private func names() -> [NSMenuItem] {

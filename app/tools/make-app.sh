@@ -28,6 +28,9 @@ cp "$app/Display/display.html" "$app/Voice/voice.sb" "$app/../docs/security-test
 cp -R "$app/../docs/security-tests/index-files" "$new/Contents/Resources/"
 cp "$app/Vendor/FluidAudio/LICENSE" "$new/Contents/Resources/FluidAudio-LICENSE.txt"
 cp -R "$app/Vendor/FluidAudio/ThirdPartyLicenses" "$new/Contents/Resources/"
+# Cards of other apps he may control. They are the owner's own and not part of the project.
+cards="${JARVIS_CARDS-$(git -C "$app" config --get jarvis.cards || true)}"
+if [ -n "$cards" ] && ls "$cards"/*.json >/dev/null 2>&1; then mkdir "$new/Contents/Resources/apps"; cp "$cards"/*.json "$new/Contents/Resources/apps/"; fi
 cat > "$new/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -43,6 +46,7 @@ cat > "$new/Contents/Info.plist" <<'PLIST'
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Jarvis waits for “Hey Jarvis” and then listens to your question. Everything stays on this Mac.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Jarvis plays, pauses and changes your music when you ask him to.</string>
 </dict>
 </plist>
 PLIST

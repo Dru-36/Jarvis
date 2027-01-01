@@ -19,7 +19,7 @@ const ROOM = { full: 165, small: 92 };
 const source = m => typeof m.by === 'string' && m.by ? m.by.slice(0, 30) : m.claude === true ? 'Claude' : '';
 
 const live = {
-  mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '',
+  mode: 'idle', words: [], chunks: [0], word: -1, level: 0, bands: new Float32Array(24), asked: '', say: 0, from: '', note: '', doing: '', choices: [],
   small: false, projects: false, question: '', before: '', lead: [], joins: false,
   list: [], slots: [], answer: null, done: null, about: null, held: false, said: '', saidAt: 0, cues: new Set(), loud: [], start: 0, end: 0, mic: 0, micAt: 0,
 
@@ -101,7 +101,7 @@ const live = {
   // He is waiting for the owner to finish, and says how.
   hint() { return this.mode === 'listening' && !this.held && this.asked !== '' && clock() - this.saidAt > 4; },
   waits() { return !!(this.answer && this.answer.kind === 'approval' && this.done !== (this.answer.approval && this.answer.approval.id)); },
-  clear() { this.held = false; this.question = ''; this.lead = []; this.joins = false; this.projects = false; this.answer = null; this.about = null; this.from = ''; this.words = []; this.word = -1; },
+  clear() { this.held = false; this.question = ''; this.lead = []; this.joins = false; this.projects = false; this.answer = null; this.about = null; this.from = ''; this.note = ''; this.doing = ''; this.choices = []; this.words = []; this.word = -1; },
 
   speak(m) {
     const text = String(m.text || '');
@@ -110,7 +110,8 @@ const live = {
     const from = source(m), size = list => list.reduce((n, w) => n + w.length + 1, 0), room = this.small ? ROOM.small : ROOM.full;
     const lead = this.joins && from === this.from && this.words.length ? this.text().split(' ') : [];
     if (this.asked) this.question = this.asked;
-    this.words = words; this.word = -1; this.say++; this.from = from; this.asked = ''; this.before = ''; this.joins = true;
+    this.words = words; this.word = -1; this.say++; this.from = from; this.doing = '';
+    this.note = typeof m.note === 'string' ? m.note.slice(0, 140) : ''; this.choices = (Array.isArray(m.choices) ? m.choices : []).filter(x => typeof x === 'string' && x).slice(0, 2); this.asked = ''; this.before = ''; this.joins = true;
     this.about = typeof m.about === 'string' ? m.about : null; this.answer = m.panel && m.panel.kind !== 'none' ? m.panel : null;
     this.loud = Array.isArray(m.loudness) ? m.loudness : [];
     this.start = clock(); this.end = Math.max(words.length ? words[words.length - 1].end : 0, this.loud.length / 60);
@@ -170,7 +171,7 @@ const jarvis = window.jarvis = {
         if (live.held) live.word = live.words.length - 1; else live.clear(); this.wake(); break;
       case 'level': if (live.mode !== 'listening') return; live.mic = clamp(Number(m.value) || 0); live.micAt = clock(); return;
       case 'heard': { const said = plain(m.text ?? ''); if (said !== live.said) { live.said = said; live.saidAt = clock(); } } live.asked = tail(String(m.text ?? '')); live.joins = false; if (live.held && !live.waits()) { live.before = live.asked ? live.text() : ''; live.clear(); } if (live.mode !== 'thinking') live.mode = 'listening'; this.wake(); break;
-      case 'thinking': live.asked = live.asked || (live.mode === 'speaking' ? live.question : ''); if (!live.asked) live.before = ''; live.question = ''; live.joins = false; live.projects = false; live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
+      case 'thinking': live.doing = typeof m.doing === 'string' ? m.doing.slice(0, 60) : ''; live.note = ''; live.choices = []; live.asked = live.asked || (live.mode === 'speaking' || live.doing ? live.question : ''); if (!live.asked) live.before = ''; live.question = ''; live.joins = false; live.projects = false; live.held = false; live.mode = 'thinking'; live.answer = null; live.words = []; live.word = -1; live.from = source(m); this.wake(); break;
       case 'speaking': live.cues.clear(); live.speak(m); if (this.scene && this.scene.pan.classList.contains('decided')) this.scene.key = null; this.wake(); break;
       case 'news':
         if (live.mode !== 'idle') return;
@@ -253,6 +254,7 @@ const jarvis = window.jarvis = {
     if (p && p.kind === 'approval' && pan.style.pointerEvents === 'auto') add(pan);
     if (live.small) add(this.scene.cap.el);        // or a click would go to something behind the strip
     else if (live.mode === 'speaking' && this.scene.cap.him.textContent) add(this.scene.cap.him);
+    for (const b of this.scene.cap.picks.children) if (!live.small) add(b);
     this.shape(rects);
   },
   shape(rects) { const s = JSON.stringify(rects); if (s !== this.shapes) { this.shapes = s; this.post({ type: 'shape', rects }); } },
@@ -266,6 +268,7 @@ const jarvis = window.jarvis = {
     const hint = pan.querySelector('.or'); if (hint) hint.textContent = approve ? 'You approved this.' : 'You refused this.';
     if (approve) { live.cues.add('approve'); this.scene.approved(live.focus()); } else pan.classList.add('decided');
   },
+  pick(n) { if (!live.choices.length) return; live.choices = []; this.post({ type: 'click', approve: true, id: 'choice-' + n }); },
   stop() { this.post({ type: 'stop' }); },
 
   // For the checks only: what the page is doing. It draws nothing.
@@ -275,7 +278,7 @@ const jarvis = window.jarvis = {
     const canvas = document.getElementById('gl'), start = () => {
       try {
         this.e = new Engine(canvas);
-        this.scene = new Cortex(this.e, document.getElementById('words'), live, { choose: (a, id) => this.choose(a, id), stop: () => this.stop() });
+        this.scene = new Cortex(this.e, document.getElementById('words'), live, { choose: (a, id) => this.choose(a, id), stop: () => this.stop(), pick: n => this.pick(n) });
         this.size(); this.scene.setCount(live.slots.length, true); this.e.wipe();
       } catch (err) { this.error = String(err && err.message || err); console.error(this.error); }
     };
